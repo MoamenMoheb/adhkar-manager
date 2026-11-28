@@ -233,26 +233,38 @@ class SupabaseService extends ChangeNotifier {
   }
 
   Future<ProfileModel?> loadCurrentProfile() async {
-    if (currentUser == null) return null;
+    final user = currentUser;
+    if (user == null) return null;
     try {
+      final prefs = await SharedPreferences.getInstance();
+      final meta = user.userMetadata ?? const <String, dynamic>{};
+      final cachedAvatar = meta['avatar_id']?.toString() ?? prefs.getString('profile_avatar_${user.id}');
+      final cachedGender = meta['gender']?.toString() ?? prefs.getString('profile_gender_${user.id}');
+      final cachedPrivacy = meta['privacy_level']?.toString() ?? prefs.getString('profile_privacy_${user.id}');
+
       final res = await client
           .from('profiles')
           .select('*')
-          .eq('id', currentUser!.id)
+          .eq('id', user.id)
           .maybeSingle();
 
       if (res != null) {
-        currentProfile = ProfileModel.fromJson(res);
+        currentProfile = ProfileModel.fromJson(
+          res,
+          fallbackAvatarId: cachedAvatar,
+          fallbackGender: cachedGender,
+          fallbackPrivacy: cachedPrivacy,
+        );
       } else {
         currentProfile = ProfileModel(
-          id: currentUser!.id,
-          email: currentUser!.email ?? '',
-          displayName: currentUser!.userMetadata?['display_name'] ?? 'مستخدم',
-          avatarId: currentUser!.userMetadata?['avatar_id'] ?? 'm1',
-          gender: currentUser!.userMetadata?['gender'] ?? 'male',
-          friendCode: 'ADK-${currentUser!.id.substring(0, 4).toUpperCase()}',
+          id: user.id,
+          email: user.email ?? '',
+          displayName: meta['display_name'] ?? 'مستخدم',
+          avatarId: cachedAvatar ?? 'm1',
+          gender: cachedGender ?? 'male',
+          friendCode: 'ADK-${user.id.substring(0, 4).toUpperCase()}',
           role: 'user',
-          privacyLevel: 'public',
+          privacyLevel: cachedPrivacy ?? 'public',
           totalPoints: 0,
           streakCount: 0,
         );
@@ -305,29 +317,86 @@ class SupabaseService extends ChangeNotifier {
   }
 
   Future<void> updatePrivacyLevel(String level) async {
-    if (currentUser == null) return;
-    await client
-        .from('profiles')
-        .update({'privacy_level': level, 'updated_at': DateTime.now().toIso8601String()})
-        .eq('id', currentUser!.id);
+    final user = currentUser;
+    if (user == null) return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('profile_privacy_${user.id}', level);
+    currentProfile = currentProfile?.copyWith(privacyLevel: level);
+    notifyListeners();
+
+    try {
+      await client.auth.updateUser(UserAttributes(data: {'privacy_level': level}));
+    } catch (e) {
+      debugPrint('Auth metadata privacy sync notice: $e');
+    }
+
+    try {
+      await client
+          .from('profiles')
+          .update({'privacy_level': level, 'updated_at': DateTime.now().toIso8601String()})
+          .eq('id', user.id);
+    } on PostgrestException catch (e) {
+      if (e.code != 'PGRST204') rethrow;
+    }
     await loadCurrentProfile();
   }
 
   Future<void> updateAvatar(String avatarId) async {
-    if (currentUser == null) return;
-    await client
-        .from('profiles')
-        .update({'avatar_id': avatarId, 'updated_at': DateTime.now().toIso8601String()})
-        .eq('id', currentUser!.id);
+    final user = currentUser;
+    if (user == null) return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('profile_avatar_${user.id}', avatarId);
+    currentProfile = currentProfile?.copyWith(avatarId: avatarId);
+    notifyListeners();
+
+    try {
+      await client.auth.updateUser(UserAttributes(data: {'avatar_id': avatarId}));
+    } catch (e) {
+      debugPrint('Auth metadata avatar sync notice: $e');
+    }
+
+    final nowIso = DateTime.now().toIso8601String();
+    try {
+      await client
+          .from('profiles')
+          .update({'avatar_id': avatarId, 'avatar_url': 'avatar:$avatarId', 'updated_at': nowIso})
+          .eq('id', user.id);
+    } on PostgrestException catch (e) {
+      if (e.code == 'PGRST204') {
+        // Fallback for schemas that do not yet have the avatar_id column.
+        await client
+            .from('profiles')
+            .update({'avatar_url': 'avatar:$avatarId', 'updated_at': nowIso})
+            .eq('id', user.id);
+      } else {
+        rethrow;
+      }
+    }
     await loadCurrentProfile();
   }
 
   Future<void> updateGender(String gender) async {
-    if (currentUser == null) return;
-    await client
-        .from('profiles')
-        .update({'gender': gender, 'updated_at': DateTime.now().toIso8601String()})
-        .eq('id', currentUser!.id);
+    final user = currentUser;
+    if (user == null) return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('profile_gender_${user.id}', gender);
+    currentProfile = currentProfile?.copyWith(gender: gender);
+    notifyListeners();
+
+    try {
+      await client.auth.updateUser(UserAttributes(data: {'gender': gender}));
+    } catch (e) {
+      debugPrint('Auth metadata gender sync notice: $e');
+    }
+
+    try {
+      await client
+          .from('profiles')
+          .update({'gender': gender, 'updated_at': DateTime.now().toIso8601String()})
+          .eq('id', user.id);
+    } on PostgrestException catch (e) {
+      if (e.code != 'PGRST204') rethrow;
+    }
     await loadCurrentProfile();
   }
 

@@ -47,21 +47,94 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
+  Widget _buildAvatarGrid({
+    required List<Map<String, String>> avatars,
+    required String currentAvatarId,
+    required BuildContext sheetContext,
+    required Color accentColor,
+  }) {
+    return GridView.builder(
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 5,
+        crossAxisSpacing: 10,
+        mainAxisSpacing: 10,
+      ),
+      itemCount: avatars.length,
+      itemBuilder: (context, idx) {
+        final av = avatars[idx];
+        final isSelected = av['id'] == currentAvatarId;
+        return InkWell(
+          borderRadius: BorderRadius.circular(35),
+          onTap: () async {
+            final messenger = ScaffoldMessenger.of(this.context);
+            final tr = AppLocale.instance.tr;
+            Navigator.pop(sheetContext);
+            try {
+              await _service.updateAvatar(av['id']!);
+              if (!mounted) return;
+              setState(() {});
+              messenger
+                ..hideCurrentSnackBar()
+                ..showSnackBar(
+                  SnackBar(content: Text(tr('تم تحديث الصورة الرمزية', 'Avatar updated'))),
+                );
+            } catch (e) {
+              if (!mounted) return;
+              messenger
+                ..hideCurrentSnackBar()
+                ..showSnackBar(
+                  SnackBar(content: Text('${tr("تعذر تحديث الصورة:", "Failed to update avatar:")} $e')),
+                );
+            }
+          },
+          child: Container(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: isSelected ? Border.all(color: accentColor, width: 2.5) : null,
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(35),
+              child: Image.asset(av['asset']!, width: 70, height: 70, fit: BoxFit.cover),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   void _showAvatarPicker() {
+    final currentAvatarId = _service.currentProfile?.avatarId ?? 'm1';
+    final isDark = AppConstants.isDark(context);
+    final accentColor = isDark ? const Color(0xFF10B981) : AppConstants.primary;
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (context) {
+      builder: (sheetContext) {
         final tr = AppLocale.instance.tr;
         return Container(
           padding: const EdgeInsets.all(20),
-          height: MediaQuery.of(context).size.height * 0.7,
+          height: MediaQuery.of(sheetContext).size.height * 0.7,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(tr('اختر صورتك الرمزية (20 شخصية إسلامية)', 'Choose Your Avatar (20 Islamic Avatars)'), style: GoogleFonts.ibmPlexSansArabic(fontSize: 16, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 16),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(
+                    child: Text(
+                      tr('اختر صورتك الرمزية (20 شخصية إسلامية)', 'Choose Your Avatar (20 Islamic Avatars)'),
+                      style: GoogleFonts.ibmPlexSansArabic(fontSize: 16, fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close),
+                    onPressed: () => Navigator.pop(sheetContext),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
               Expanded(
                 child: DefaultTabController(
                   length: 2,
@@ -77,51 +150,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       Expanded(
                         child: TabBarView(
                           children: [
-                            // 10 Male Avatars Grid
-                            GridView.builder(
-                              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                                crossAxisCount: 5,
-                                crossAxisSpacing: 10,
-                                mainAxisSpacing: 10,
-                              ),
-                              itemCount: AppConstants.maleAvatars.length,
-                              itemBuilder: (context, idx) {
-                                final av = AppConstants.maleAvatars[idx];
-                                return InkWell(
-                                  onTap: () async {
-                                    await _service.updateAvatar(av['id']!);
-                                    Navigator.pop(context);
-                                    setState(() {});
-                                  },
-                                  child: ClipRRect(
-                                    borderRadius: BorderRadius.circular(35),
-                                    child: Image.asset(av['asset']!, width: 70, height: 70, fit: BoxFit.cover),
-                                  ),
-                                );
-                              },
+                            _buildAvatarGrid(
+                              avatars: AppConstants.maleAvatars,
+                              currentAvatarId: currentAvatarId,
+                              sheetContext: sheetContext,
+                              accentColor: accentColor,
                             ),
-                            // 10 Female Avatars Grid
-                            GridView.builder(
-                              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                                crossAxisCount: 5,
-                                crossAxisSpacing: 10,
-                                mainAxisSpacing: 10,
-                              ),
-                              itemCount: AppConstants.femaleAvatars.length,
-                              itemBuilder: (context, idx) {
-                                final av = AppConstants.femaleAvatars[idx];
-                                return InkWell(
-                                  onTap: () async {
-                                    await _service.updateAvatar(av['id']!);
-                                    Navigator.pop(context);
-                                    setState(() {});
-                                  },
-                                  child: ClipRRect(
-                                    borderRadius: BorderRadius.circular(35),
-                                    child: Image.asset(av['asset']!, width: 70, height: 70, fit: BoxFit.cover),
-                                  ),
-                                );
-                              },
+                            _buildAvatarGrid(
+                              avatars: AppConstants.femaleAvatars,
+                              currentAvatarId: currentAvatarId,
+                              sheetContext: sheetContext,
+                              accentColor: accentColor,
                             ),
                           ],
                         ),

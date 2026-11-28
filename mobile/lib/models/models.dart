@@ -1,3 +1,16 @@
+String _resolveAvatarId(Map<String, dynamic> json, {String? fallback}) {
+  final direct = (json['avatar_id'] ?? '').toString().trim();
+  if (direct.isNotEmpty) return direct;
+  final url = (json['avatar_url'] ?? '').toString().trim();
+  if (url.startsWith('avatar:')) {
+    final extracted = url.substring('avatar:'.length).trim();
+    if (extracted.isNotEmpty) return extracted;
+  }
+  if (RegExp(r'^[mf]\d+$').hasMatch(url)) return url;
+  if (fallback != null && fallback.isNotEmpty) return fallback;
+  return json['gender'] == 'female' ? 'f1' : 'm1';
+}
+
 class ProfileModel {
   final String id;
   final String email;
@@ -26,16 +39,43 @@ class ProfileModel {
   bool get isAdmin => role == 'admin';
   bool get isMale => gender == 'male';
 
-  factory ProfileModel.fromJson(Map<String, dynamic> json) {
+  ProfileModel copyWith({
+    String? avatarId,
+    String? gender,
+    String? privacyLevel,
+    int? totalPoints,
+    int? streakCount,
+  }) {
+    return ProfileModel(
+      id: id,
+      email: email,
+      displayName: displayName,
+      avatarId: avatarId ?? this.avatarId,
+      gender: gender ?? this.gender,
+      friendCode: friendCode,
+      role: role,
+      privacyLevel: privacyLevel ?? this.privacyLevel,
+      totalPoints: totalPoints ?? this.totalPoints,
+      streakCount: streakCount ?? this.streakCount,
+    );
+  }
+
+  factory ProfileModel.fromJson(
+    Map<String, dynamic> json, {
+    String? fallbackAvatarId,
+    String? fallbackGender,
+    String? fallbackPrivacy,
+  }) {
+    final g = (json['gender'] ?? fallbackGender ?? 'male').toString();
     return ProfileModel(
       id: json['id'] ?? '',
       email: json['email'] ?? '',
       displayName: json['display_name'] ?? 'مستخدم',
-      avatarId: json['avatar_id'] ?? (json['gender'] == 'female' ? 'f1' : 'm1'),
-      gender: json['gender'] ?? 'male',
+      avatarId: _resolveAvatarId(json, fallback: fallbackAvatarId),
+      gender: g,
       friendCode: json['friend_code'] ?? 'ADK-0000',
       role: json['role'] ?? 'user',
-      privacyLevel: json['privacy_level'] ?? 'public',
+      privacyLevel: (json['privacy_level'] ?? fallbackPrivacy ?? 'public').toString(),
       totalPoints: (json['total_points'] as num?)?.toInt() ?? 0,
       streakCount: (json['streak_count'] as num?)?.toInt() ?? 0,
     );
@@ -147,7 +187,7 @@ class LeaderboardEntry {
     return LeaderboardEntry(
       userId: json['user_id'] ?? '',
       displayName: json['display_name'] ?? '',
-      avatarId: json['avatar_id'] ?? (json['gender'] == 'female' ? 'f1' : 'm1'),
+      avatarId: _resolveAvatarId(json),
       gender: json['gender'] ?? 'male',
       friendCode: json['friend_code'] ?? '',
       role: json['role'] ?? 'user',
