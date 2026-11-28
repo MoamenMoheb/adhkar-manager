@@ -54,6 +54,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
     required Color accentColor,
   }) {
     return GridView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: 5,
         crossAxisSpacing: 10,
@@ -103,7 +105,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   void _showAvatarPicker() {
-    final currentAvatarId = _service.currentProfile?.avatarId ?? 'm1';
+    final profile = _service.currentProfile;
+    final currentAvatarId = profile?.avatarId ?? ((profile?.isMale ?? true) ? 'm1' : 'f1');
+    final isMale = profile?.isMale ?? true;
+    final avatars = isMale ? AppConstants.maleAvatars : AppConstants.femaleAvatars;
     final isDark = AppConstants.isDark(context);
     final accentColor = isDark ? const Color(0xFF10B981) : AppConstants.primary;
 
@@ -113,63 +118,38 @@ class _ProfileScreenState extends State<ProfileScreen> {
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (sheetContext) {
         final tr = AppLocale.instance.tr;
-        return Container(
-          padding: const EdgeInsets.all(20),
-          height: MediaQuery.of(sheetContext).size.height * 0.7,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Expanded(
-                    child: Text(
-                      tr('اختر صورتك الرمزية (20 شخصية إسلامية)', 'Choose Your Avatar (20 Islamic Avatars)'),
-                      style: GoogleFonts.ibmPlexSansArabic(fontSize: 16, fontWeight: FontWeight.bold),
+        return SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        tr('اختر صورتك الرمزية', 'Choose Your Avatar'),
+                        style: GoogleFonts.ibmPlexSansArabic(fontSize: 16, fontWeight: FontWeight.bold),
+                      ),
                     ),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.close),
-                    onPressed: () => Navigator.pop(sheetContext),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Expanded(
-                child: DefaultTabController(
-                  length: 2,
-                  child: Column(
-                    children: [
-                      TabBar(
-                        tabs: [
-                          Tab(text: tr('صور الرجال (10)', 'Men (10)')),
-                          Tab(text: tr('صور النساء (10)', 'Women (10)')),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      Expanded(
-                        child: TabBarView(
-                          children: [
-                            _buildAvatarGrid(
-                              avatars: AppConstants.maleAvatars,
-                              currentAvatarId: currentAvatarId,
-                              sheetContext: sheetContext,
-                              accentColor: accentColor,
-                            ),
-                            _buildAvatarGrid(
-                              avatars: AppConstants.femaleAvatars,
-                              currentAvatarId: currentAvatarId,
-                              sheetContext: sheetContext,
-                              accentColor: accentColor,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
+                    IconButton(
+                      icon: const Icon(Icons.close),
+                      onPressed: () => Navigator.pop(sheetContext),
+                    ),
+                  ],
                 ),
-              ),
-            ],
+                const SizedBox(height: 12),
+                _buildAvatarGrid(
+                  avatars: avatars,
+                  currentAvatarId: currentAvatarId,
+                  sheetContext: sheetContext,
+                  accentColor: accentColor,
+                ),
+              ],
+            ),
           ),
         );
       },
