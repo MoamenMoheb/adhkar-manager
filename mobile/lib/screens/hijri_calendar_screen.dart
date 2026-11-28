@@ -91,9 +91,10 @@ class _HijriCalendarScreenState extends State<HijriCalendarScreen> {
   bool _isSameGregorian(DateTime a, DateTime b) =>
       a.year == b.year && a.month == b.month && a.day == b.day;
 
-  String _gregorianShort(DateTime dt) {
-    const months = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
-    return '${dt.day} ${months[dt.month - 1]}';
+  String _gregorianShort(DateTime dt, bool isAr) {
+    const monthsAr = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+    const monthsEn = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    return '${dt.day} ${(isAr ? monthsAr : monthsEn)[dt.month - 1]}';
   }
 
   @override
@@ -107,6 +108,8 @@ class _HijriCalendarScreenState extends State<HijriCalendarScreen> {
     final primaryTxt = AppConstants.textPrimary(context);
     final secondaryTxt = AppConstants.textSecondary(context);
     final selectedBg = AppConstants.accentBg(context);
+    final isAr = AppLocale.instance.isAr;
+    final tr = AppLocale.instance.tr;
 
     int weekdayToGridIndex(int weekday) {
       if (weekday == DateTime.saturday) return 0;
@@ -118,12 +121,12 @@ class _HijriCalendarScreenState extends State<HijriCalendarScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text('التقويم الهجري وصيام السنة', style: GoogleFonts.ibmPlexSansArabic(fontWeight: FontWeight.bold, fontSize: 17)),
+        title: Text(tr('التقويم الهجري وصيام السنة', 'Hijri Calendar & Sunnah Fasting'), style: GoogleFonts.ibmPlexSansArabic(fontWeight: FontWeight.bold, fontSize: 17)),
         centerTitle: true,
         actions: [
           TextButton(
             onPressed: _goToToday,
-            child: Text('اليوم', style: TextStyle(fontWeight: FontWeight.bold, color: primaryTxt)),
+            child: Text(tr('اليوم', 'Today'), style: TextStyle(fontWeight: FontWeight.bold, color: primaryTxt)),
           ),
         ],
       ),
@@ -148,7 +151,7 @@ class _HijriCalendarScreenState extends State<HijriCalendarScreen> {
                       children: [
                         const Icon(Icons.nightlight_round, color: Colors.white70, size: 20),
                         const SizedBox(width: 8),
-                        Text('التاريخ الهجري اليوم', style: GoogleFonts.ibmPlexSansArabic(color: Colors.white70, fontSize: 13)),
+                        Text(tr('التاريخ الهجري اليوم', "Today's Hijri Date"), style: GoogleFonts.ibmPlexSansArabic(color: Colors.white70, fontSize: 13)),
                       ],
                     ),
                     Container(
@@ -166,7 +169,11 @@ class _HijriCalendarScreenState extends State<HijriCalendarScreen> {
                           Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 4),
                             child: Text(
-                              _hijriOffset == 0 ? 'أم القرى' : '${_hijriOffset > 0 ? "+" : ""}$_hijriOffset يوم',
+                              _hijriOffset == 0
+                                  ? tr('أم القرى', 'Umm al-Qura')
+                                  : (isAr
+                                      ? '${_hijriOffset > 0 ? "+" : ""}$_hijriOffset يوم'
+                                      : '${_hijriOffset > 0 ? "+" : ""}$_hijriOffset d'),
                               style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
                             ),
                           ),
@@ -181,12 +188,14 @@ class _HijriCalendarScreenState extends State<HijriCalendarScreen> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  todayHijri.formattedArabic,
+                  todayHijri.formatted(isAr),
                   style: GoogleFonts.ibmPlexSansArabic(color: Colors.white, fontSize: 21, fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'الموافق ${_gregorianShort(today)} ${today.year} م',
+                  isAr
+                      ? 'الموافق ${_gregorianShort(today, true)} ${today.year} م'
+                      : '${_gregorianShort(today, false)} ${today.year} CE',
                   style: GoogleFonts.ibmPlexSansArabic(color: Colors.white70, fontSize: 13),
                 ),
                 if (todayHijri.isFastingDay) ...[
@@ -198,7 +207,9 @@ class _HijriCalendarScreenState extends State<HijriCalendarScreen> {
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Text(
-                      'اليوم: ${todayHijri.fastingReasonLabel}',
+                      isAr
+                          ? 'اليوم: ${todayHijri.fastingReason(true)}'
+                          : 'Today: ${todayHijri.fastingReason(false)}',
                       style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
                     ),
                   ),
@@ -211,7 +222,9 @@ class _HijriCalendarScreenState extends State<HijriCalendarScreen> {
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Text(
-                      'غداً: ${tomorrowHijri.fastingReasonLabel}',
+                      isAr
+                          ? 'غداً: ${tomorrowHijri.fastingReason(true)}'
+                          : 'Tomorrow: ${tomorrowHijri.fastingReason(false)}',
                       style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
                     ),
                   ),
@@ -237,31 +250,39 @@ class _HijriCalendarScreenState extends State<HijriCalendarScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      IconButton(icon: const Icon(Icons.chevron_left), onPressed: _prevMonth, tooltip: 'الشهر السابق'),
+                      IconButton(icon: const Icon(Icons.chevron_left), onPressed: _prevMonth, tooltip: tr('الشهر السابق', 'Previous month')),
                       Text(
-                        '${HijriDate.monthNames[_viewMonth - 1]} $_viewYear هـ',
+                        isAr
+                            ? '${HijriDate.monthNames[_viewMonth - 1]} $_viewYear هـ'
+                            : '${HijriDate.monthNamesEn[_viewMonth - 1]} $_viewYear AH',
                         style: GoogleFonts.ibmPlexSansArabic(fontSize: 17, fontWeight: FontWeight.bold, color: primaryTxt),
                       ),
-                      IconButton(icon: const Icon(Icons.chevron_right), onPressed: _nextMonth, tooltip: 'الشهر التالي'),
+                      IconButton(icon: const Icon(Icons.chevron_right), onPressed: _nextMonth, tooltip: tr('الشهر التالي', 'Next month')),
                     ],
                   ),
                   const SizedBox(height: 8),
 
                   Row(
-                    children: ['سبت', 'أحد', 'إثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة']
-                        .map((label) => Expanded(
-                              child: Center(
-                                child: Text(
-                                  label,
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: (label == 'إثنين' || label == 'خميس') ? FontWeight.bold : FontWeight.normal,
-                                    color: (label == 'إثنين' || label == 'خميس') ? primaryTxt : secondaryTxt,
-                                  ),
-                                ),
-                              ),
-                            ))
-                        .toList(),
+                    children: (isAr
+                            ? const ['سبت', 'أحد', 'إثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة']
+                            : const ['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri'])
+                        .asMap()
+                        .entries
+                        .map((entry) {
+                      final isMonOrThu = entry.key == 2 || entry.key == 5;
+                      return Expanded(
+                        child: Center(
+                          child: Text(
+                            entry.value,
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: isMonOrThu ? FontWeight.bold : FontWeight.normal,
+                              color: isMonOrThu ? primaryTxt : secondaryTxt,
+                            ),
+                          ),
+                        ),
+                      );
+                    }).toList(),
                   ),
                   const SizedBox(height: 8),
 
@@ -349,8 +370,8 @@ class _HijriCalendarScreenState extends State<HijriCalendarScreen> {
                     runSpacing: 6,
                     alignment: WrapAlignment.center,
                     children: [
-                      _legendChip(primaryTxt, 'الأيام البيض (١٣-١٤-١٥)'),
-                      _legendChip(secondaryTxt, 'الإثنين والخميس'),
+                      _legendChip(primaryTxt, tr('الأيام البيض (١٣-١٤-١٥)', 'White Days (13-14-15)')),
+                      _legendChip(secondaryTxt, tr('الإثنين والخميس', 'Mon & Thu')),
                     ],
                   ),
                 ],
@@ -373,25 +394,29 @@ class _HijriCalendarScreenState extends State<HijriCalendarScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      _selectedDay!.formattedArabic,
+                      _selectedDay!.formatted(isAr),
                       style: GoogleFonts.ibmPlexSansArabic(fontWeight: FontWeight.bold, fontSize: 15, color: primaryTxt),
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'الموافق ${_gregorianShort(_selectedDay!.gregorian)} ${_selectedDay!.gregorian.year} م',
+                      isAr
+                          ? 'الموافق ${_gregorianShort(_selectedDay!.gregorian, true)} ${_selectedDay!.gregorian.year} م'
+                          : '${_gregorianShort(_selectedDay!.gregorian, false)} ${_selectedDay!.gregorian.year} CE',
                       style: TextStyle(fontSize: 12, color: secondaryTxt),
                     ),
-                    if (_selectedDay!.occasionName != null) ...[
+                    if (_selectedDay!.localizedOccasionName(isAr) != null) ...[
                       const SizedBox(height: 8),
                       Chip(
-                        label: Text(_selectedDay!.occasionName!, style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: primaryTxt)),
+                        label: Text(_selectedDay!.localizedOccasionName(isAr)!, style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: primaryTxt)),
                         backgroundColor: AppConstants.activeSurface(context),
                       ),
                     ],
                     if (_selectedDay!.isFastingDay) ...[
                       const SizedBox(height: 8),
                       Text(
-                        'يوم صيام سُنّة: ${_selectedDay!.fastingReasonLabel}',
+                        isAr
+                            ? 'يوم صيام سُنّة: ${_selectedDay!.fastingReason(true)}'
+                            : 'Sunnah Fasting: ${_selectedDay!.fastingReason(false)}',
                         style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: primaryTxt),
                       ),
                     ],

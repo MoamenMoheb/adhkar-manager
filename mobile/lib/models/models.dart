@@ -91,21 +91,31 @@ class DhikrModel {
 class WorshipTaskModel {
   final String key;
   final String title;
+  final String titleEn;
   final String subtitle;
+  final String subtitleEn;
   final int points;
   final String category;
   final String categoryName;
+  final String categoryNameEn;
   final String icon;
 
   const WorshipTaskModel({
     required this.key,
     required this.title,
+    this.titleEn = '',
     required this.subtitle,
+    this.subtitleEn = '',
     required this.points,
     required this.category,
     required this.categoryName,
+    this.categoryNameEn = '',
     required this.icon,
   });
+
+  String localizedTitle(bool isAr) => isAr || titleEn.isEmpty ? title : titleEn;
+  String localizedSubtitle(bool isAr) => isAr || subtitleEn.isEmpty ? subtitle : subtitleEn;
+  String localizedCategoryName(bool isAr) => isAr || categoryNameEn.isEmpty ? categoryName : categoryNameEn;
 }
 
 class LeaderboardEntry {

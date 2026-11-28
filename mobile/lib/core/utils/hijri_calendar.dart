@@ -107,6 +107,21 @@ class HijriDate {
     return null;
   }
 
+  String? get occasionNameEn {
+    if (month == 1 && day == 1) return 'Islamic New Year';
+    if (month == 1 && day == 9) return "Tasu'a (Recommended Fast)";
+    if (month == 1 && day == 10) return 'Ashura (Recommended Fast)';
+    if (month == 8 && day == 15) return "Mid-Sha'ban";
+    if (month == 9 && day == 1) return 'Start of Ramadan';
+    if (month == 10 && day == 1) return 'Eid al-Fitr';
+    if (month == 12 && day == 9) return 'Day of Arafah (Recommended Fast)';
+    if (month == 12 && day == 10) return 'Eid al-Adha';
+    if (month == 12 && day >= 11 && day <= 13) return 'Days of Tashreeq';
+    return null;
+  }
+
+  String? localizedOccasionName(bool isAr) => isAr ? occasionName : occasionNameEn;
+
   String get fastingReasonLabel {
     if (isProhibitedFastingDay) return 'يوم عيد / تشريق (يحرم صيامه)';
     if (isRamadan) return 'صيام فريضة شهر رمضان المبارك';
@@ -116,6 +131,18 @@ class HijriDate {
     if (isAyyamAlBeed) reasons.add('الأيام البيض ($day $monthName)');
     return reasons.join(' و ');
   }
+
+  String get fastingReasonLabelEn {
+    if (isProhibitedFastingDay) return 'Eid / Tashreeq Day (Fasting Prohibited)';
+    if (isRamadan) return 'Obligatory Ramadan Fast';
+    final List<String> reasons = [];
+    if (isMonday) reasons.add('Monday Sunnah Fast');
+    if (isThursday) reasons.add('Thursday Sunnah Fast');
+    if (isAyyamAlBeed) reasons.add('White Days ($day $monthNameEn)');
+    return reasons.join(' & ');
+  }
+
+  String fastingReason(bool isAr) => isAr ? fastingReasonLabel : fastingReasonLabelEn;
 }
 
 class HijriCalendar {

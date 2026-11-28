@@ -29,17 +29,23 @@ class _DailyWorshipScreenState extends State<DailyWorshipScreen> {
   void initState() {
     super.initState();
     _service.addListener(_onServiceUpdated);
+    AppLocale.instance.addListener(_onLocaleChanged);
     _loadStatus();
   }
 
   @override
   void dispose() {
     _service.removeListener(_onServiceUpdated);
+    AppLocale.instance.removeListener(_onLocaleChanged);
     super.dispose();
   }
 
   void _onServiceUpdated() {
     if (mounted) _loadStatus();
+  }
+
+  void _onLocaleChanged() {
+    if (mounted) setState(() {});
   }
 
   Future<void> _loadStatus() async {
@@ -93,8 +99,10 @@ class _DailyWorshipScreenState extends State<DailyWorshipScreen> {
 
     final primaryTxt = AppConstants.textPrimary(context);
     final secondaryTxt = AppConstants.textSecondary(context);
+    final isAr = AppLocale.instance.isAr;
     final tr = AppLocale.instance.tr;
     final activeBg = AppConstants.accentBg(context);
+    final streakCount = profile?.streakCount ?? 1;
 
     return Scaffold(
       appBar: AppBar(
@@ -220,7 +228,7 @@ class _DailyWorshipScreenState extends State<DailyWorshipScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  todayHijri.formattedArabic,
+                                  todayHijri.formatted(isAr),
                                   style: GoogleFonts.ibmPlexSansArabic(
                                     fontWeight: FontWeight.bold,
                                     fontSize: 14,
@@ -230,10 +238,14 @@ class _DailyWorshipScreenState extends State<DailyWorshipScreen> {
                                 const SizedBox(height: 2),
                                 Text(
                                   todayHijri.isFastingDay
-                                      ? 'اليوم: ${todayHijri.fastingReasonLabel}'
+                                      ? (isAr
+                                          ? 'اليوم: ${todayHijri.fastingReason(true)}'
+                                          : 'Today: ${todayHijri.fastingReason(false)}')
                                       : (tomorrowHijri.isFastingDay
-                                          ? 'غداً: ${tomorrowHijri.fastingReasonLabel}'
-                                          : 'التقويم الهجري وتنبيهات الصيام'),
+                                          ? (isAr
+                                              ? 'غداً: ${tomorrowHijri.fastingReason(true)}'
+                                              : 'Tomorrow: ${tomorrowHijri.fastingReason(false)}')
+                                          : tr('التقويم الهجري وتنبيهات الصيام', 'Hijri Calendar & Fasting Alerts')),
                                   style: TextStyle(
                                     fontSize: 12,
                                     fontWeight: (todayHijri.isFastingDay || tomorrowHijri.isFastingDay)
@@ -266,7 +278,7 @@ class _DailyWorshipScreenState extends State<DailyWorshipScreen> {
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             Text(
-                              'إنجاز اليوم في الطاعات',
+                              tr('إنجاز اليوم في الطاعات', "Today's Worship Progress"),
                               style: GoogleFonts.ibmPlexSansArabic(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
                             ),
                             Container(
@@ -280,7 +292,9 @@ class _DailyWorshipScreenState extends State<DailyWorshipScreen> {
                                   const Icon(Icons.local_fire_department, color: Colors.white, size: 15),
                                   const SizedBox(width: 4),
                                   Text(
-                                    '${profile?.streakCount ?? 1} أيام',
+                                    isAr
+                                        ? '$streakCount أيام'
+                                        : '$streakCount ${streakCount == 1 ? 'day' : 'days'}',
                                     style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
                                   ),
                                 ],
@@ -293,7 +307,7 @@ class _DailyWorshipScreenState extends State<DailyWorshipScreen> {
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             Text(
-                              '$earnedPts / $maxPts نقطة',
+                              isAr ? '$earnedPts / $maxPts نقطة' : '$earnedPts / $maxPts pts',
                               style: GoogleFonts.ibmPlexSansArabic(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold),
                             ),
                             Text(
@@ -342,7 +356,7 @@ class _DailyWorshipScreenState extends State<DailyWorshipScreen> {
                           },
                         ),
                         title: Text(
-                          task.title,
+                          task.localizedTitle(isAr),
                           style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.bold,
@@ -357,7 +371,7 @@ class _DailyWorshipScreenState extends State<DailyWorshipScreen> {
                             borderRadius: BorderRadius.circular(8),
                           ),
                           child: Text(
-                            '+${task.points} ن',
+                            isAr ? '+${task.points} ن' : '+${task.points} pts',
                             style: TextStyle(
                               color: isDone ? secondaryTxt : primaryTxt,
                               fontWeight: FontWeight.bold,

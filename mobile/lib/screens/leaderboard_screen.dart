@@ -35,17 +35,23 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
   void initState() {
     super.initState();
     _service.addListener(_onServiceChanged);
+    AppLocale.instance.addListener(_onLocaleChanged);
     _loadLeaderboard();
   }
 
   @override
   void dispose() {
     _service.removeListener(_onServiceChanged);
+    AppLocale.instance.removeListener(_onLocaleChanged);
     super.dispose();
   }
 
   void _onServiceChanged() {
     if (mounted) _loadLeaderboard();
+  }
+
+  void _onLocaleChanged() {
+    if (mounted) setState(() {});
   }
 
   Future<void> _loadLeaderboard() async {
@@ -83,6 +89,7 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
     final primaryTxt = AppConstants.textPrimary(context);
     final secondaryTxt = AppConstants.textSecondary(context);
     final selectedBg = AppConstants.accentBg(context);
+    final isAr = AppLocale.instance.isAr;
     final tr = AppLocale.instance.tr;
 
     final boardBody = Column(
@@ -139,7 +146,7 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: ChoiceChip(
-                    label: Center(child: Text('الترتيب العام', style: TextStyle(color: !_onlyFriends ? Colors.white : secondaryTxt, fontWeight: FontWeight.bold))),
+                    label: Center(child: Text(tr('الترتيب العام', 'Global Rank'), style: TextStyle(color: !_onlyFriends ? Colors.white : secondaryTxt, fontWeight: FontWeight.bold))),
                     selected: !_onlyFriends,
                     selectedColor: selectedBg,
                     backgroundColor: AppConstants.cardSurface(context),
@@ -176,8 +183,8 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                     const SizedBox(width: 6),
                     Text(
                       _userGender == 'female'
-                          ? 'لوحة المتصدرات (النساء فقط)'
-                          : 'لوحة المتصدرين (الرجال فقط)',
+                          ? tr('لوحة المتصدرات (النساء فقط)', 'Leaderboard (Women Only)')
+                          : tr('لوحة المتصدرين (الرجال فقط)', 'Leaderboard (Men Only)'),
                       style: TextStyle(
                         color: primaryTxt,
                         fontWeight: FontWeight.bold,
@@ -205,7 +212,7 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                               Icon(Icons.lock_outline, size: 52, color: secondaryTxt),
                               const SizedBox(height: 12),
                               Text(
-                                'سجل دخولك للمنافسة وعرض لوحة الترتيب العام الخاصة بفئتك',
+                                tr('سجل دخولك للمنافسة وعرض لوحة الترتيب العام الخاصة بفئتك', 'Sign in to compete and view your group leaderboard'),
                                 textAlign: TextAlign.center,
                                 style: TextStyle(color: primaryTxt, fontWeight: FontWeight.bold, fontSize: 14),
                               ),
@@ -215,7 +222,7 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                                   Navigator.push(context, MaterialPageRoute(builder: (_) => const AuthScreen()))
                                       .then((_) => _loadLeaderboard());
                                 },
-                                child: const Text('تسجيل الدخول / إنشاء حساب'),
+                                child: Text(tr('تسجيل الدخول / إنشاء حساب', 'Sign In / Create Account')),
                               ),
                             ],
                           ),
@@ -224,7 +231,9 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                     : _entries.isEmpty
                     ? Center(
                         child: Text(
-                          _onlyFriends ? 'لم تضف أصدقاء بعد للتنافس معهم' : 'لا يوجد متنافسون في هذه القائمة',
+                          _onlyFriends
+                              ? tr('لم تضف أصدقاء بعد للتنافس معهم', 'No friends added yet')
+                              : tr('لا يوجد متنافسون في هذه القائمة', 'No participants in this list yet'),
                           style: TextStyle(color: secondaryTxt),
                         ),
                       )
@@ -279,14 +288,17 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                                     Container(
                                       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
                                       decoration: BoxDecoration(color: selectedBg, borderRadius: BorderRadius.circular(4)),
-                                      child: const Text('أنت', style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold)),
+                                      child: Text(tr('أنت', 'You'), style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold)),
                                     ),
                                   ],
                                 ],
                               ),
-                              subtitle: Text('${item.streakCount} يوم متتالي', style: TextStyle(fontSize: 12, color: secondaryTxt)),
+                              subtitle: Text(
+                                isAr ? '${item.streakCount} يوم متتالي' : '${item.streakCount}d streak',
+                                style: TextStyle(fontSize: 12, color: secondaryTxt),
+                              ),
                               trailing: Text(
-                                '${item.points} نقطة',
+                                isAr ? '${item.points} نقطة' : '${item.points} pts',
                                 style: TextStyle(fontWeight: FontWeight.bold, color: primaryTxt, fontSize: 14),
                               ),
                             ),
