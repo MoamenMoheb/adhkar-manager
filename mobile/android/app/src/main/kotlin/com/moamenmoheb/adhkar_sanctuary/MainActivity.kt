@@ -81,6 +81,7 @@ class MainActivity : FlutterActivity() {
         MethodChannel(messenger, azanOverlayChannelName).setMethodCallHandler { call, result ->
             when (call.method) {
                 "canDrawOverlays" -> result.success(AzanOverlayHelper.canDrawOverlays(this))
+                "canUseFullScreenIntent" -> result.success(AzanOverlayHelper.canUseFullScreenIntent(this))
                 "requestOverlayPermission" -> {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
                         try {
@@ -94,12 +95,28 @@ class MainActivity : FlutterActivity() {
                     }
                     result.success(true)
                 }
+                "requestFullScreenIntentPermission" -> {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                        try {
+                            startActivity(
+                                Intent(
+                                    Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
+                                    Uri.fromParts("package", packageName, null)
+                                )
+                            )
+                        } catch (_: Exception) {
+                            openAppDetailsIntent()
+                        }
+                    }
+                    result.success(true)
+                }
                 "saveAndSchedule" -> {
                     val enabled = call.argument<Boolean>("enabled") ?: false
                     val vibrate = call.argument<Boolean>("vibrate") ?: false
                     val wallpaperKey = call.argument<String>("wallpaperKey") ?: "wall_makkah"
                     val soundKey = call.argument<String>("soundKey") ?: "azan"
                     val cityName = call.argument<String>("cityName") ?: ""
+                    val cityNameEn = call.argument<String>("cityNameEn") ?: cityName
                     val scheduleJson = call.argument<String>("scheduleJson") ?: "[]"
                     AzanOverlayHelper.saveConfigAndSchedule(
                         this,
@@ -108,7 +125,28 @@ class MainActivity : FlutterActivity() {
                         wallpaperKey,
                         soundKey,
                         cityName,
+                        cityNameEn,
                         scheduleJson
+                    )
+                    result.success(true)
+                }
+                "scheduleTestAlarm" -> {
+                    val delaySeconds = call.argument<Int>("delaySeconds") ?: 5
+                    val prayerName = call.argument<String>("prayerName") ?: "صلاة الفجر"
+                    val prayerNameEn = call.argument<String>("prayerNameEn") ?: "Fajr Prayer"
+                    val prayerTime = call.argument<String>("prayerTime") ?: ""
+                    val prayerTimeEn = call.argument<String>("prayerTimeEn") ?: prayerTime
+                    val cityName = call.argument<String>("cityName") ?: ""
+                    val cityNameEn = call.argument<String>("cityNameEn") ?: cityName
+                    AzanOverlayHelper.scheduleTestAlarm(
+                        context = this,
+                        delaySeconds = delaySeconds,
+                        prayerName = prayerName,
+                        prayerNameEn = prayerNameEn,
+                        prayerTime = prayerTime,
+                        prayerTimeEn = prayerTimeEn,
+                        cityName = cityName,
+                        cityNameEn = cityNameEn
                     )
                     result.success(true)
                 }

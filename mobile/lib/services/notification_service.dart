@@ -6,6 +6,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
+import '../core/utils/app_locale.dart';
 import '../core/utils/hijri_calendar.dart';
 import '../core/utils/sun_times.dart';
 import '../core/utils/prayer_times.dart';
@@ -246,11 +247,35 @@ class NotificationService {
     }
   }
 
+  Future<bool> canUseFullScreenIntent() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return true;
+    try {
+      return await _overlayChannel.invokeMethod<bool>('canUseFullScreenIntent') ?? true;
+    } catch (_) {
+      return true;
+    }
+  }
+
   Future<void> requestOverlayPermission() async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
     try {
       await _overlayChannel.invokeMethod('requestOverlayPermission');
     } catch (_) {}
+  }
+
+  Future<void> requestFullScreenIntentPermission() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      await _overlayChannel.invokeMethod('requestFullScreenIntentPermission');
+    } catch (_) {}
+  }
+
+  String _fmtTime12En(DateTime dt) {
+    final h = dt.hour;
+    final m = dt.minute.toString().padLeft(2, '0');
+    final period = h >= 12 ? 'PM' : 'AM';
+    final h12 = h == 0 ? 12 : (h > 12 ? h - 12 : h);
+    return '$h12:$m $period';
   }
 
   Future<void> previewAzanOverlay({
@@ -262,6 +287,7 @@ class NotificationService {
     final city = SunTimesCalculator.getCityByKey(await getSelectedCityKey());
     final method = PrayerTimesCalculator.getMethodByKey(await getPrayerMethodKey(), cityKey: city.key);
     final hanafi = await isHanafiAsr();
+    final isAr = AppLocale.instance.isAr;
     final nextPrayer = PrayerTimesCalculator.getNextPrayer(
       now: DateTime.now(),
       city: city,
@@ -270,15 +296,43 @@ class NotificationService {
     );
     try {
       await _overlayChannel.invokeMethod('previewOverlay', {
-        'prayerName': nextPrayer.isFardPrayer ? 'صلاة ${nextPrayer.nameAr}' : prayerName,
-        'prayerTime': prayerTime ?? _fmtTime12(nextPrayer.time),
-        'cityName': cityName ?? city.nameAr,
+        'prayerName': isAr
+            ? (nextPrayer.isFardPrayer ? 'صلاة ${nextPrayer.nameAr}' : prayerName)
+            : (nextPrayer.isFardPrayer ? '${nextPrayer.nameEn} Prayer' : 'Fajr Prayer'),
+        'prayerTime': prayerTime ?? (isAr ? _fmtTime12(nextPrayer.time) : _fmtTime12En(nextPrayer.time)),
+        'cityName': cityName ?? city.localizedName(isAr),
         'wallpaperKey': await getAzanWallpaperKey(),
         'soundKey': await getPrayerSoundMode(),
         'vibrate': await isAzanOverlayVibrate(),
       });
     } catch (e) {
       debugPrint('Preview azan overlay notice: $e');
+    }
+  }
+
+  Future<void> scheduleTestAzanOverlay({int delaySeconds = 5}) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    final city = SunTimesCalculator.getCityByKey(await getSelectedCityKey());
+    final method = PrayerTimesCalculator.getMethodByKey(await getPrayerMethodKey(), cityKey: city.key);
+    final hanafi = await isHanafiAsr();
+    final nextPrayer = PrayerTimesCalculator.getNextPrayer(
+      now: DateTime.now(),
+      city: city,
+      method: method,
+      hanafiAsr: hanafi,
+    );
+    try {
+      await _overlayChannel.invokeMethod('scheduleTestAlarm', {
+        'delaySeconds': delaySeconds,
+        'prayerName': nextPrayer.isFardPrayer ? 'صلاة ${nextPrayer.nameAr}' : 'صلاة الفجر',
+        'prayerNameEn': nextPrayer.isFardPrayer ? '${nextPrayer.nameEn} Prayer' : 'Fajr Prayer',
+        'prayerTime': _fmtTime12(nextPrayer.time),
+        'prayerTimeEn': _fmtTime12En(nextPrayer.time),
+        'cityName': city.nameAr,
+        'cityNameEn': city.nameEn,
+      });
+    } catch (e) {
+      debugPrint('Test azan overlay schedule notice: $e');
     }
   }
 
@@ -536,11 +590,14 @@ class NotificationService {
           if (!entry.time.isAfter(now)) continue;
 
           final String time12 = _fmtTime12(entry.time);
+          final String time12En = _fmtTime12En(entry.time);
           if (entry.isFardPrayer) {
             overlaySchedule.add({
               'key': entry.key,
               'title': 'صلاة ${entry.nameAr}',
+              'titleEn': '${entry.nameEn} Prayer',
               'body': time12,
+              'bodyEn': time12En,
               'timeMs': entry.time.millisecondsSinceEpoch,
             });
           }
@@ -581,6 +638,7 @@ class NotificationService {
             'wallpaperKey': wallpaperKey,
             'soundKey': soundMode,
             'cityName': city.nameAr,
+            'cityNameEn': city.nameEn,
             'scheduleJson': jsonEncode(overlaySchedule),
           });
         } catch (e) {

@@ -55,6 +55,15 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Displays a persistent user-controlled countdown notification for the next daily Islamic prayer (Salah) time." />
         </service>
+        <service
+            android:name=".AzanOverlayService"
+            android:exported="false"
+            android:stopWithTask="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Plays Azan audio and shows the Islamic full-screen / overlay alert at daily Islamic prayer times." />
+        </service>
         <receiver
             android:name=".PrayerDismissReceiver"
             android:exported="false" />

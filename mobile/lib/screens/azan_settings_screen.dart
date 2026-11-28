@@ -20,6 +20,7 @@ class _AzanSettingsScreenState extends State<AzanSettingsScreen> with WidgetsBin
   bool _loading = true;
   bool _overlayEnabled = false;
   bool _hasOverlayPerm = false;
+  bool _hasFullScreenPerm = true;
   bool _vibrate = false;
   String _wallpaperKey = 'wall_makkah';
   String _soundMode = 'azan';
@@ -48,22 +49,28 @@ class _AzanSettingsScreenState extends State<AzanSettingsScreen> with WidgetsBin
 
   Future<void> _refreshPermissionOnResume() async {
     final hasPerm = await _notif.canDrawOverlays();
+    final hasFsPerm = await _notif.canUseFullScreenIntent();
     if (!mounted) return;
     if (hasPerm && !_hasOverlayPerm) {
       await _notif.setAzanOverlayEnabled(true);
       if (!mounted) return;
       setState(() {
         _hasOverlayPerm = true;
+        _hasFullScreenPerm = hasFsPerm;
         _overlayEnabled = true;
       });
     } else {
-      setState(() => _hasOverlayPerm = hasPerm);
+      setState(() {
+        _hasOverlayPerm = hasPerm;
+        _hasFullScreenPerm = hasFsPerm;
+      });
     }
   }
 
   Future<void> _loadState() async {
     final overlayEnabled = await _notif.isAzanOverlayEnabled();
     final hasPerm = await _notif.canDrawOverlays();
+    final hasFsPerm = await _notif.canUseFullScreenIntent();
     final vibrate = await _notif.isAzanOverlayVibrate();
     final wallpaper = await _notif.getAzanWallpaperKey();
     final sound = await _notif.getPrayerSoundMode();
@@ -74,10 +81,11 @@ class _AzanSettingsScreenState extends State<AzanSettingsScreen> with WidgetsBin
     setState(() {
       _overlayEnabled = overlayEnabled;
       _hasOverlayPerm = hasPerm;
+      _hasFullScreenPerm = hasFsPerm;
       _vibrate = vibrate;
       _wallpaperKey = wallpaper;
       _soundMode = sound;
-      _cityName = city.nameAr;
+      _cityName = city.localizedName(AppLocale.instance.isAr);
       _loading = false;
     });
   }
@@ -91,8 +99,13 @@ class _AzanSettingsScreenState extends State<AzanSettingsScreen> with WidgetsBin
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
           ..showSnackBar(
-            const SnackBar(
-              content: Text('يرجى تفعيل إذن الظهور فوق التطبيقات ثم العودة'),
+            SnackBar(
+              content: Text(
+                AppLocale.instance.tr(
+                  'يرجى تفعيل إذن الظهور فوق التطبيقات ثم العودة',
+                  'Please enable Display Over Other Apps permission, then return',
+                ),
+              ),
             ),
           );
         return;
@@ -176,6 +189,24 @@ class _AzanSettingsScreenState extends State<AzanSettingsScreen> with WidgetsBin
                                     ),
                                   ),
                                   onPressed: () => _notif.requestOverlayPermission(),
+                                ),
+                              ),
+                            ],
+                            if (!_hasFullScreenPerm) ...[
+                              const SizedBox(height: 8),
+                              SizedBox(
+                                width: double.infinity,
+                                child: OutlinedButton.icon(
+                                  icon: Icon(Icons.fullscreen, size: 16, color: accentEmerald),
+                                  label: Text(
+                                    tr('السماح بملء الشاشة على القفل', 'Allow Full-Screen on Lock Screen'),
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.bold,
+                                      color: accentEmerald,
+                                    ),
+                                  ),
+                                  onPressed: () => _notif.requestFullScreenIntentPermission(),
                                 ),
                               ),
                             ],
@@ -380,7 +411,7 @@ class _AzanSettingsScreenState extends State<AzanSettingsScreen> with WidgetsBin
                   ),
                 ),
 
-                // Sticky Preview Bottom Button
+                // Sticky Preview & 5s Alarm Test Bottom Buttons
                 SafeArea(
                   top: false,
                   child: Container(
@@ -391,25 +422,65 @@ class _AzanSettingsScreenState extends State<AzanSettingsScreen> with WidgetsBin
                         top: BorderSide(color: AppConstants.borderColor(context)),
                       ),
                     ),
-                    child: SizedBox(
-                      width: double.infinity,
-                      child: ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: accentEmerald,
-                          foregroundColor: Colors.white,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                          padding: const EdgeInsets.symmetric(vertical: 13),
-                        ),
-                        icon: const Icon(Icons.fullscreen),
-                        label: Text(
-                          tr('معاينة شاشة الأذان الآن', 'Preview Azan Screen'),
-                          style: GoogleFonts.ibmPlexSansArabic(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 14,
+                    child: Row(
+                      children: [
+                        Expanded(
+                          flex: 3,
+                          child: ElevatedButton.icon(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: accentEmerald,
+                              foregroundColor: Colors.white,
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                              padding: const EdgeInsets.symmetric(vertical: 13),
+                            ),
+                            icon: const Icon(Icons.fullscreen),
+                            label: Text(
+                              tr('معاينة شاشة الأذان', 'Preview Azan'),
+                              style: GoogleFonts.ibmPlexSansArabic(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 13,
+                              ),
+                            ),
+                            onPressed: () => _notif.previewAzanOverlay(cityName: _cityName),
                           ),
                         ),
-                        onPressed: () => _notif.previewAzanOverlay(cityName: _cityName),
-                      ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          flex: 2,
+                          child: OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: accentEmerald,
+                              side: BorderSide(color: accentEmerald),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                              padding: const EdgeInsets.symmetric(vertical: 13),
+                            ),
+                            icon: const Icon(Icons.timer_outlined, size: 18),
+                            label: Text(
+                              tr('اختبار 5ث', 'Test 5s'),
+                              style: GoogleFonts.ibmPlexSansArabic(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 13,
+                              ),
+                            ),
+                            onPressed: () async {
+                              await _notif.scheduleTestAzanOverlay(delaySeconds: 5);
+                              if (!context.mounted) return;
+                              ScaffoldMessenger.of(context)
+                                ..hideCurrentSnackBar()
+                                ..showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      tr(
+                                        'سيظهر الأذان بعد 5 ثوانٍ — جرّب إطفاء الشاشة أو فتح تطبيق آخر',
+                                        'Azan triggers in 5s — lock screen or switch apps to test',
+                                      ),
+                                    ),
+                                  ),
+                                );
+                            },
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),

@@ -29,7 +29,8 @@ class AzanOverlayActivity : Activity() {
             wallpaperKey: String,
             soundKey: String,
             vibrate: Boolean,
-            isPreview: Boolean
+            isPreview: Boolean,
+            fromService: Boolean = false
         ): Intent {
             return Intent(context, AzanOverlayActivity::class.java).apply {
                 addFlags(
@@ -44,6 +45,7 @@ class AzanOverlayActivity : Activity() {
                 putExtra("soundKey", soundKey)
                 putExtra("vibrate", vibrate)
                 putExtra("isPreview", isPreview)
+                putExtra("fromService", fromService)
             }
         }
     }
@@ -51,6 +53,8 @@ class AzanOverlayActivity : Activity() {
     private var mediaPlayer: MediaPlayer? = null
     private var vibrator: Vibrator? = null
     private var isMuted = false
+    private var fromService = false
+    private var muteListener: ((Boolean) -> Unit)? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -81,10 +85,18 @@ class AzanOverlayActivity : Activity() {
     }
 
     private fun bindAndPlay(intent: Intent) {
-        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        nm.cancel(AzanOverlayHelper.FULLSCREEN_NOTIF_ID)
+        muteListener?.let { AzanOverlayService.removeMuteListener(it) }
+        muteListener = null
 
-        val prayerName = intent.getStringExtra("prayerName") ?: "صلاة الفجر"
+        fromService = intent.getBooleanExtra("fromService", false)
+        if (!fromService) {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            nm.cancel(AzanOverlayHelper.FULLSCREEN_NOTIF_ID)
+        }
+
+        val isAr = AzanOverlayHelper.isArabic(this)
+        val prayerName = intent.getStringExtra("prayerName")
+            ?: if (isAr) "صلاة الفجر" else "Fajr Prayer"
         val prayerTime = intent.getStringExtra("prayerTime") ?: ""
         val cityName = intent.getStringExtra("cityName") ?: ""
         val wallpaperKey = intent.getStringExtra("wallpaperKey") ?: "wall_makkah"
@@ -97,8 +109,11 @@ class AzanOverlayActivity : Activity() {
             .takeIf { it != 0 } ?: R.drawable.wall_makkah
         wallView.setImageResource(wallRes)
 
-        findViewById<TextView>(R.id.azan_badge_text).text =
-            if (isPreview) "معاينة شاشة الأذان" else "حان الآن موعد الأذان"
+        findViewById<TextView>(R.id.azan_badge_text).text = if (isPreview) {
+            if (isAr) "معاينة شاشة الأذان" else "Azan Screen Preview"
+        } else {
+            if (isAr) "حان الآن موعد الأذان" else "Prayer Time Has Arrived"
+        }
         findViewById<TextView>(R.id.azan_prayer_name).text = prayerName
 
         val timeView = findViewById<TextView>(R.id.azan_prayer_time)
@@ -111,19 +126,54 @@ class AzanOverlayActivity : Activity() {
 
         val btnSilent = findViewById<ImageButton>(R.id.azan_btn_silent)
         val lblSilent = findViewById<TextView>(R.id.azan_lbl_silent)
-        isMuted = soundKey == "silent"
-        btnSilent.alpha = if (isMuted) 0.55f else 1.0f
-        lblSilent.text = if (isMuted) "صامت" else "كتم الصوت"
+        findViewById<TextView>(R.id.azan_lbl_qibla).text =
+            if (isAr) "اتجاه القبلة" else "Qibla"
+        findViewById<TextView>(R.id.azan_lbl_cancel).text =
+            if (isAr) "إغلاق" else "Dismiss"
+
+        isMuted = if (fromService) {
+            AzanOverlayService.isServiceMuted || soundKey == "silent"
+        } else {
+            soundKey == "silent"
+        }
+
+        fun updateMuteUi() {
+            btnSilent.alpha = if (isMuted) 0.55f else 1.0f
+            lblSilent.text = if (isMuted) {
+                if (isAr) "تم الكتم" else "Muted"
+            } else {
+                if (isAr) "كتم الصوت" else "Mute"
+            }
+        }
+        updateMuteUi()
+
+        if (fromService) {
+            val listener: (Boolean) -> Unit = { muted ->
+                runOnUiThread {
+                    isMuted = muted
+                    updateMuteUi()
+                }
+            }
+            muteListener = listener
+            AzanOverlayService.addMuteListener(listener)
+        }
 
         btnSilent.setOnClickListener {
-            stopAudioAndVibration()
+            if (fromService) {
+                startServiceAction(AzanOverlayService.ACTION_MUTE)
+            } else {
+                stopAudioAndVibration()
+            }
             isMuted = true
-            btnSilent.alpha = 0.55f
-            lblSilent.text = "تم الكتم"
+            updateMuteUi()
         }
 
         findViewById<ImageButton>(R.id.azan_btn_qibla).setOnClickListener {
-            stopAudioAndVibration()
+            if (fromService) {
+                startServiceAction(AzanOverlayService.ACTION_STOP)
+            } else {
+                stopAudioAndVibration()
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 val km = getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
                 if (km.isKeyguardLocked) {
@@ -143,15 +193,32 @@ class AzanOverlayActivity : Activity() {
         }
 
         findViewById<ImageButton>(R.id.azan_btn_cancel).setOnClickListener {
-            stopAudioAndVibration()
+            if (fromService) {
+                startServiceAction(AzanOverlayService.ACTION_STOP)
+            } else {
+                stopAudioAndVibration()
+            }
             finish()
         }
 
-        if (soundKey != "silent") {
-            startAzanSound(soundKey)
+        if (!fromService) {
+            if (soundKey != "silent") {
+                startAzanSound(soundKey)
+            }
+            if (vibrate && !isMuted) {
+                startGentleVibration()
+            }
         }
-        if (vibrate && !isMuted) {
-            startGentleVibration()
+    }
+
+    private fun startServiceAction(actionName: String) {
+        try {
+            startService(
+                Intent(this, AzanOverlayService::class.java).apply {
+                    action = actionName
+                }
+            )
+        } catch (_: Exception) {
         }
     }
 
@@ -235,6 +302,8 @@ class AzanOverlayActivity : Activity() {
     }
 
     override fun onDestroy() {
+        muteListener?.let { AzanOverlayService.removeMuteListener(it) }
+        muteListener = null
         stopAudioAndVibration()
         super.onDestroy()
     }
