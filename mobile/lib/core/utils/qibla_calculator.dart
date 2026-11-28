@@ -46,4 +46,53 @@ class QiblaCalculator {
   static double signedDeltaDegrees(double headingDeg, double targetDeg) {
     return (targetDeg - headingDeg + 540.0) % 360.0 - 180.0;
   }
+
+  /// Generates [steps + 1] geodesic (great-circle) [lat, lng] coordinates from user to the Kaaba.
+  static List<List<double>> greatCirclePathToKaaba(
+    double lat,
+    double lng, {
+    int steps = 48,
+  }) {
+    const double rad = math.pi / 180.0;
+    const double deg = 180.0 / math.pi;
+
+    final double lat1 = lat * rad;
+    final double lng1 = lng * rad;
+    const double lat2 = kaabaLat * rad;
+    const double lng2 = kaabaLng * rad;
+
+    final double x1 = math.cos(lat1) * math.cos(lng1);
+    final double y1 = math.cos(lat1) * math.sin(lng1);
+    final double z1 = math.sin(lat1);
+
+    final double x2 = math.cos(lat2) * math.cos(lng2);
+    final double y2 = math.cos(lat2) * math.sin(lng2);
+    final double z2 = math.sin(lat2);
+
+    final double dot = (x1 * x2 + y1 * y2 + z1 * z2).clamp(-1.0, 1.0);
+    final double omega = math.acos(dot);
+
+    if (omega < 1e-6) {
+      return [
+        [lat, lng],
+        [kaabaLat, kaabaLng],
+      ];
+    }
+
+    final double sinOmega = math.sin(omega);
+    final List<List<double>> points = [];
+    for (int i = 0; i <= steps; i++) {
+      final double t = i / steps;
+      final double a = math.sin((1.0 - t) * omega) / sinOmega;
+      final double b = math.sin(t * omega) / sinOmega;
+      final double x = a * x1 + b * x2;
+      final double y = a * y1 + b * y2;
+      final double z = a * z1 + b * z2;
+
+      final double pLat = math.atan2(z, math.sqrt(x * x + y * y)) * deg;
+      final double pLng = math.atan2(y, x) * deg;
+      points.add([pLat, pLng]);
+    }
+    return points;
+  }
 }

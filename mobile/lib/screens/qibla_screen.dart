@@ -2,7 +2,9 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:latlong2/latlong.dart';
 import '../core/constants/constants.dart';
 import '../core/utils/app_locale.dart';
 import '../core/utils/qibla_calculator.dart';
@@ -22,6 +24,8 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
   static const MethodChannel _locationChannel =
       MethodChannel('com.moamenmoheb.adhkar_sanctuary/qibla_location');
 
+  final MapController _mapController = MapController();
+  bool _mapReady = false;
   StreamSubscription<dynamic>? _compassSub;
 
   double? _lat;
@@ -46,10 +50,15 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    AppLocale.instance.addListener(_onLocaleChanged);
     if (widget.isActive) {
       _checkPermissionAndFetch();
       _startCompassStream();
     }
+  }
+
+  void _onLocaleChanged() {
+    if (mounted) setState(() {});
   }
 
   @override
@@ -67,7 +76,9 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    AppLocale.instance.removeListener(_onLocaleChanged);
     _compassSub?.cancel();
+    _mapController.dispose();
     super.dispose();
   }
 
@@ -128,13 +139,18 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
       if (!mounted) return;
 
       if (granted && res != null && res['lat'] != null && res['lng'] != null) {
+        final newLat = (res['lat'] as num).toDouble();
+        final newLng = (res['lng'] as num).toDouble();
         setState(() {
           _permissionChecked = true;
           _hasLocationPermission = true;
           _gpsAttempted = true;
-          _lat = (res['lat'] as num).toDouble();
-          _lng = (res['lng'] as num).toDouble();
+          _lat = newLat;
+          _lng = newLng;
         });
+        if (_mapReady) {
+          _fitRouteOnMap(_mapController, newLat, newLng);
+        }
         await _updateDeclination();
       } else {
         setState(() {
@@ -214,24 +230,60 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
     );
   }
 
-  String _accuracyLabel() {
+  void _fitRouteOnMap(
+    MapController controller,
+    double lat,
+    double lng, {
+    EdgeInsets padding = const EdgeInsets.all(38),
+  }) {
+    final bounds = LatLngBounds.fromPoints([
+      LatLng(lat, lng),
+      const LatLng(QiblaCalculator.kaabaLat, QiblaCalculator.kaabaLng),
+    ]);
+    controller.fitCamera(
+      CameraFit.bounds(
+        bounds: bounds,
+        padding: padding,
+        maxZoom: 15.5,
+      ),
+    );
+  }
+
+  void _openFullscreenMap(double qiblaBearing, double distanceKm) {
+    if (_lat == null || _lng == null) return;
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => _FullScreenQiblaMapPage(
+          lat: _lat!,
+          lng: _lng!,
+          qiblaBearing: qiblaBearing,
+          distanceKm: distanceKm,
+        ),
+      ),
+    );
+  }
+
+  String _accuracyLabel(bool isAr) {
+    final tr = AppLocale.instance.tr;
     switch (_accuracy) {
       case 3:
-        return 'دقة البوصلة: عالية';
+        return tr('دقة البوصلة: عالية', 'Compass Accuracy: High');
       case 2:
-        return 'دقة البوصلة: متوسطة';
+        return tr('دقة البوصلة: متوسطة', 'Compass Accuracy: Medium');
       case 1:
-        return 'دقة البوصلة: منخفضة — يجب المعايرة أولاً';
+        return tr('دقة البوصلة: منخفضة — يجب المعايرة أولاً', 'Compass Accuracy: Low — Calibration Required');
       case 0:
-        return 'دقة البوصلة غير مستقرة — يجب المعايرة أولاً';
+        return tr('دقة البوصلة غير مستقرة — يجب المعايرة أولاً', 'Compass Accuracy: Unstable — Calibration Required');
       default:
-        return 'لا يوجد مستشعر بوصلة في هذا الجهاز';
+        return tr('لا يوجد مستشعر بوصلة في هذا الجهاز', 'No compass sensor found on this device');
     }
   }
 
   Widget _buildPermissionGate(BuildContext context, Color accentEmerald) {
     final primaryTxt = AppConstants.textPrimary(context);
     final secondaryTxt = AppConstants.textSecondary(context);
+    final tr = AppLocale.instance.tr;
 
     return Center(
       child: Padding(
@@ -260,7 +312,7 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
               ),
               const SizedBox(height: 16),
               Text(
-                'صلاحية الموقع مطلوبة لتشغيل القبلة',
+                tr('صلاحية الموقع مطلوبة لتشغيل القبلة', 'Location Permission Required for Qibla'),
                 textAlign: TextAlign.center,
                 style: GoogleFonts.ibmPlexSansArabic(
                   fontSize: 17,
@@ -270,7 +322,10 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
               ),
               const SizedBox(height: 8),
               Text(
-                'لن يتم تفعيل بوصلة القبلة دون السماح بالوصول إلى الموقع (GPS) لضمان دقة الاتجاه لموقعك الحالي.',
+                tr(
+                  'لن يتم تفعيل بوصلة القبلة دون السماح بالوصول إلى الموقع (GPS) لضمان دقة الاتجاه لموقعك الحالي.',
+                  'The Qibla compass and map require GPS location access to compute the accurate direction from your current location.',
+                ),
                 textAlign: TextAlign.center,
                 style: GoogleFonts.ibmPlexSansArabic(
                   fontSize: 13,
@@ -295,9 +350,9 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
                           child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                         )
                       : const Icon(Icons.my_location),
-                  label: const Text(
-                    'السماح بصلاحية الموقع',
-                    style: TextStyle(fontWeight: FontWeight.bold),
+                  label: Text(
+                    tr('السماح بصلاحية الموقع', 'Allow Location Access'),
+                    style: const TextStyle(fontWeight: FontWeight.bold),
                   ),
                   onPressed: _fetchingGps ? null : _refreshGpsLocation,
                 ),
@@ -313,7 +368,7 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
                     padding: const EdgeInsets.symmetric(vertical: 12),
                   ),
                   icon: const Icon(Icons.settings_outlined, size: 18),
-                  label: const Text('فتح إعدادات التطبيق'),
+                  label: Text(tr('فتح إعدادات التطبيق', 'Open App Settings')),
                   onPressed: _openAppSettings,
                 ),
               ),
@@ -327,6 +382,7 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
   Widget _buildGpsRequiredGate(BuildContext context, Color accentEmerald) {
     final primaryTxt = AppConstants.textPrimary(context);
     final secondaryTxt = AppConstants.textSecondary(context);
+    final tr = AppLocale.instance.tr;
 
     return Center(
       child: Padding(
@@ -358,8 +414,8 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
               const SizedBox(height: 16),
               Text(
                 _fetchingGps
-                    ? 'جاري تحديد موقعك بدقة...'
-                    : 'تعذر قراءة الموقع من GPS',
+                    ? tr('جاري تحديد موقعك بدقة...', 'Locating your GPS position...')
+                    : tr('تعذر قراءة الموقع من GPS', 'Unable to Read GPS Location'),
                 textAlign: TextAlign.center,
                 style: GoogleFonts.ibmPlexSansArabic(
                   fontSize: 16,
@@ -370,8 +426,8 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
               const SizedBox(height: 8),
               Text(
                 _fetchingGps
-                    ? 'يرجى الانتظار لحظات حتى يتم تحديد إحداثياتك.'
-                    : 'تأكد من تفعيل خدمة الموقع (GPS) على الهاتف ثم اضغط على إعادة المحاولة.',
+                    ? tr('يرجى الانتظار لحظات حتى يتم تحديد إحداثياتك.', 'Please wait a moment while acquiring your coordinates.')
+                    : tr('تأكد من تفعيل خدمة الموقع (GPS) على الهاتف ثم اضغط على إعادة المحاولة.', 'Make sure Location Services (GPS) are enabled on your phone, then tap Retry.'),
                 textAlign: TextAlign.center,
                 style: GoogleFonts.ibmPlexSansArabic(
                   fontSize: 13,
@@ -391,9 +447,9 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
                       padding: const EdgeInsets.symmetric(vertical: 13),
                     ),
                     icon: const Icon(Icons.refresh),
-                    label: const Text(
-                      'إعادة محاولة تحديد الموقع',
-                      style: TextStyle(fontWeight: FontWeight.bold),
+                    label: Text(
+                      tr('إعادة محاولة تحديد الموقع', 'Retry Location'),
+                      style: const TextStyle(fontWeight: FontWeight.bold),
                     ),
                     onPressed: _refreshGpsLocation,
                   ),
@@ -412,6 +468,7 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
     final primaryTxt = AppConstants.textPrimary(context);
     final secondaryTxt = AppConstants.textSecondary(context);
     final accentEmerald = isDark ? const Color(0xFF10B981) : AppConstants.secondary;
+    final isAr = AppLocale.instance.isAr;
     final tr = AppLocale.instance.tr;
 
     Widget bodyContent;
@@ -431,7 +488,7 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
       bodyContent = ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
         children: [
-          // 1. Stylized Trajectory & Metrics Card
+          // 1. Live Interactive Qibla Map & Metrics Card
           Container(
             decoration: BoxDecoration(
               color: AppConstants.cardSurface(context),
@@ -442,36 +499,37 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
             child: Column(
               children: [
                 SizedBox(
-                  height: 132,
+                  height: 210,
                   width: double.infinity,
                   child: Stack(
                     children: [
                       Positioned.fill(
-                        child: CustomPaint(
-                          painter: _TrajectoryMapPainter(
-                            isDark: isDark,
-                            accentColor: accentEmerald,
-                            bearingDeg: qiblaBearing,
-                          ),
+                        child: _QiblaMapView(
+                          controller: _mapController,
+                          lat: _lat!,
+                          lng: _lng!,
+                          isDark: isDark,
+                          accentColor: accentEmerald,
+                          onMapReady: () => _mapReady = true,
                         ),
                       ),
                       Positioned(
                         top: 10,
                         right: 10,
                         child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                           decoration: BoxDecoration(
-                            color: (isDark ? Colors.black : Colors.white).withOpacity(0.75),
+                            color: (isDark ? Colors.black : Colors.white).withOpacity(0.78),
                             borderRadius: BorderRadius.circular(20),
                             border: Border.all(color: AppConstants.borderColor(context)),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(Icons.gps_fixed, size: 14, color: accentEmerald),
+                              Icon(Icons.gps_fixed, size: 13, color: accentEmerald),
                               const SizedBox(width: 5),
                               Text(
-                                'الموقع الحالي (GPS)',
+                                tr('الموقع الحالي (GPS)', 'Current Location (GPS)'),
                                 style: TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.bold,
@@ -486,20 +544,57 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
                         top: 10,
                         left: 10,
                         child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                           decoration: BoxDecoration(
-                            color: (isDark ? Colors.black : Colors.white).withOpacity(0.75),
+                            color: (isDark ? Colors.black : Colors.white).withOpacity(0.78),
                             borderRadius: BorderRadius.circular(20),
                             border: Border.all(color: AppConstants.borderColor(context)),
                           ),
                           child: Text(
-                            'الكعبة المشرفة',
+                            tr('الكعبة المشرفة', 'Al-Kaaba'),
                             style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.bold,
                               color: isDark ? const Color(0xFFD4AF37) : AppConstants.primary,
                             ),
                           ),
+                        ),
+                      ),
+                      Positioned(
+                        bottom: 10,
+                        right: 10,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            _MapOverlayButton(
+                              icon: Icons.my_location,
+                              tooltip: tr('موقعي على الخريطة', 'My Location'),
+                              isDark: isDark,
+                              onTap: () {
+                                if (_mapReady) {
+                                  _mapController.move(LatLng(_lat!, _lng!), 15.0);
+                                }
+                              },
+                            ),
+                            const SizedBox(width: 6),
+                            _MapOverlayButton(
+                              icon: Icons.route,
+                              tooltip: tr('إظهار المسار كاملاً', 'Fit Route to Kaaba'),
+                              isDark: isDark,
+                              onTap: () {
+                                if (_mapReady) {
+                                  _fitRouteOnMap(_mapController, _lat!, _lng!);
+                                }
+                              },
+                            ),
+                            const SizedBox(width: 6),
+                            _MapOverlayButton(
+                              icon: Icons.fullscreen,
+                              tooltip: tr('تكبير الخريطة', 'Expand Map'),
+                              isDark: isDark,
+                              onTap: () => _openFullscreenMap(qiblaBearing, distanceKm),
+                            ),
+                          ],
                         ),
                       ),
                     ],
@@ -515,7 +610,9 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              '${distanceKm.toStringAsFixed(1)} كم',
+                              isAr
+                                  ? '${distanceKm.toStringAsFixed(1)} كم'
+                                  : '${distanceKm.toStringAsFixed(1)} km',
                               style: GoogleFonts.ibmPlexSansArabic(
                                 fontSize: 17,
                                 fontWeight: FontWeight.bold,
@@ -524,7 +621,7 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              'المسافة إلى الكعبة',
+                              tr('المسافة إلى الكعبة', 'Distance to Kaaba'),
                               style: TextStyle(fontSize: 11, color: secondaryTxt),
                             ),
                           ],
@@ -550,7 +647,7 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              'زاوية القبلة من الشمال',
+                              tr('زاوية القبلة من الشمال', 'Qibla Angle from North'),
                               style: TextStyle(fontSize: 11, color: secondaryTxt),
                             ),
                           ],
@@ -569,7 +666,7 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
           if (_hasAccuracyWarning)
             _CalibrationInlineCard(
               hasSensor: _hasSensor,
-              accuracyLabel: _accuracyLabel(),
+              accuracyLabel: _accuracyLabel(isAr),
             )
           else ...[
             Center(
@@ -600,10 +697,14 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
                         const SizedBox(width: 6),
                         Text(
                           isAligned
-                              ? 'أنت متجه نحو القبلة الآن'
+                              ? tr('أنت متجه نحو القبلة الآن', 'Facing the Qibla now')
                               : (delta >= 0
-                                  ? 'دُر لليمين ${delta.abs().round()}°'
-                                  : 'دُر لليسار ${delta.abs().round()}°'),
+                                  ? (isAr
+                                      ? 'دُر لليمين ${delta.abs().round()}°'
+                                      : 'Turn right ${delta.abs().round()}°')
+                                  : (isAr
+                                      ? 'دُر لليسار ${delta.abs().round()}°'
+                                      : 'Turn left ${delta.abs().round()}°')),
                           style: GoogleFonts.ibmPlexSansArabic(
                             fontSize: 13,
                             fontWeight: FontWeight.bold,
@@ -628,6 +729,7 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
                         qiblaBearingDeg: qiblaBearing,
                         isDark: isDark,
                         isAligned: isAligned,
+                        isAr: isAr,
                         accentColor: accentEmerald,
                       ),
                     ),
@@ -662,7 +764,7 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            _accuracyLabel(),
+                            _accuracyLabel(isAr),
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.bold,
@@ -670,7 +772,9 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
                             ),
                           ),
                           Text(
-                            'اتجاه الهاتف الحالي: ${trueHeading.round()}° • اضغط لعرض طريقة المعايرة',
+                            isAr
+                                ? 'اتجاه الهاتف الحالي: ${trueHeading.round()}° • اضغط لعرض طريقة المعايرة'
+                                : 'Device heading: ${trueHeading.round()}° • Tap to calibrate',
                             style: TextStyle(fontSize: 11, color: secondaryTxt),
                           ),
                         ],
@@ -800,7 +904,10 @@ class _CalibrationInlineCardState extends State<_CalibrationInlineCard>
             ),
             const SizedBox(height: 12),
             Text(
-              'لن يتم عرض اتجاه القبلة أثناء ضعف دقة البوصلة',
+              AppLocale.instance.tr(
+                'لن يتم عرض اتجاه القبلة أثناء ضعف دقة البوصلة',
+                'Qibla direction is paused due to low compass accuracy',
+              ),
               textAlign: TextAlign.center,
               style: GoogleFonts.ibmPlexSansArabic(
                 fontSize: 14,
@@ -810,7 +917,10 @@ class _CalibrationInlineCardState extends State<_CalibrationInlineCard>
             ),
             const SizedBox(height: 6),
             Text(
-              'حرّك هاتفك في الهواء على شكل رقم 8 ثلاث مرات بعيداً عن المعادن حتى ترتفع الدقة تلقائياً.',
+              AppLocale.instance.tr(
+                'حرّك هاتفك في الهواء على شكل رقم 8 ثلاث مرات بعيداً عن المعادن حتى ترتفع الدقة تلقائياً.',
+                'Move your phone in a figure-8 motion three times away from metal objects until accuracy improves.',
+              ),
               textAlign: TextAlign.center,
               style: GoogleFonts.ibmPlexSansArabic(
                 fontSize: 12,
@@ -822,7 +932,10 @@ class _CalibrationInlineCardState extends State<_CalibrationInlineCard>
             const Icon(Icons.sensors_off, size: 46, color: AppConstants.tertiary),
             const SizedBox(height: 12),
             Text(
-              'تعذر تشغيل بوصلة القبلة',
+              AppLocale.instance.tr(
+                'تعذر تشغيل بوصلة القبلة',
+                'Unable to Start Qibla Compass',
+              ),
               textAlign: TextAlign.center,
               style: GoogleFonts.ibmPlexSansArabic(
                 fontSize: 15,
@@ -832,7 +945,10 @@ class _CalibrationInlineCardState extends State<_CalibrationInlineCard>
             ),
             const SizedBox(height: 6),
             Text(
-              'هذا الجهاز لا يدعم مستشعر البوصلة المغناطيسية اللازم لتحديد الاتجاه بدقة.',
+              AppLocale.instance.tr(
+                'هذا الجهاز لا يدعم مستشعر البوصلة المغناطيسية اللازم لتحديد الاتجاه بدقة.',
+                'This device does not support the magnetic compass sensor needed for accurate direction.',
+              ),
               textAlign: TextAlign.center,
               style: GoogleFonts.ibmPlexSansArabic(
                 fontSize: 12,
@@ -846,84 +962,323 @@ class _CalibrationInlineCardState extends State<_CalibrationInlineCard>
   }
 }
 
-class _TrajectoryMapPainter extends CustomPainter {
+class _QiblaMapView extends StatelessWidget {
+  final MapController controller;
+  final double lat;
+  final double lng;
   final bool isDark;
   final Color accentColor;
-  final double bearingDeg;
+  final EdgeInsets fitPadding;
+  final VoidCallback? onMapReady;
 
-  _TrajectoryMapPainter({
+  const _QiblaMapView({
+    required this.controller,
+    required this.lat,
+    required this.lng,
     required this.isDark,
     required this.accentColor,
-    required this.bearingDeg,
+    this.fitPadding = const EdgeInsets.all(38),
+    this.onMapReady,
   });
 
   @override
-  void paint(Canvas canvas, Size size) {
-    final bgPaint = Paint()
-      ..shader = LinearGradient(
-        colors: isDark
-            ? [const Color(0xFF151C24), const Color(0xFF0E141A)]
-            : [const Color(0xFFEFF6F3), const Color(0xFFE2EFE9)],
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-      ).createShader(Offset.zero & size);
-    canvas.drawRect(Offset.zero & size, bgPaint);
+  Widget build(BuildContext context) {
+    final userPoint = LatLng(lat, lng);
+    const kaabaPoint = LatLng(QiblaCalculator.kaabaLat, QiblaCalculator.kaabaLng);
+    final routePoints = QiblaCalculator.greatCirclePathToKaaba(lat, lng, steps: 48)
+        .map((p) => LatLng(p[0], p[1]))
+        .toList();
+    final bounds = LatLngBounds.fromPoints([userPoint, kaabaPoint]);
 
-    final gridPaint = Paint()
-      ..color = (isDark ? Colors.white : AppConstants.primary).withOpacity(0.06)
-      ..strokeWidth = 1;
-    for (double x = 24; x < size.width; x += 36) {
-      canvas.drawLine(Offset(x, 0), Offset(x, size.height), gridPaint);
-    }
-    for (double y = 24; y < size.height; y += 32) {
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), gridPaint);
-    }
-
-    final start = Offset(size.width * 0.72, size.height * 0.34);
-    final end = Offset(size.width * 0.28, size.height * 0.74);
-    final ctrl = Offset(size.width * 0.48, size.height * 0.42);
-
-    final path = Path()
-      ..moveTo(start.dx, start.dy)
-      ..quadraticBezierTo(ctrl.dx, ctrl.dy, end.dx, end.dy);
-
-    final dashPaint = Paint()
-      ..color = accentColor
-      ..strokeWidth = 2.4
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round;
-
-    for (final metric in path.computeMetrics()) {
-      double dist = 0.0;
-      const double dashLen = 7.0;
-      const double gapLen = 5.0;
-      while (dist < metric.length) {
-        final next = math.min(dist + dashLen, metric.length);
-        canvas.drawPath(metric.extractPath(dist, next), dashPaint);
-        dist += dashLen + gapLen;
-      }
-    }
-
-    canvas.drawCircle(start, 9, Paint()..color = accentColor.withOpacity(0.22));
-    canvas.drawCircle(start, 5, Paint()..color = accentColor);
-
-    const kaabaSize = 16.0;
-    final rect = Rect.fromCenter(center: end, width: kaabaSize, height: kaabaSize);
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(rect, const Radius.circular(3)),
-      Paint()..color = const Color(0xFF181A20),
+    return FlutterMap(
+      mapController: controller,
+      options: MapOptions(
+        initialCameraFit: CameraFit.bounds(
+          bounds: bounds,
+          padding: fitPadding,
+          maxZoom: 15.5,
+        ),
+        minZoom: 2.0,
+        maxZoom: 18.0,
+        backgroundColor: isDark ? const Color(0xFF0E141A) : const Color(0xFFE8F1ED),
+        onMapReady: onMapReady,
+      ),
+      children: [
+        TileLayer(
+          urlTemplate: isDark
+              ? 'https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png'
+              : 'https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',
+          userAgentPackageName: 'com.moamenmoheb.adhkar_sanctuary',
+          maxNativeZoom: 19,
+        ),
+        PolylineLayer(
+          polylines: [
+            Polyline(
+              points: routePoints,
+              strokeWidth: 7.0,
+              color: accentColor.withOpacity(0.28),
+            ),
+            Polyline(
+              points: routePoints,
+              strokeWidth: 3.2,
+              color: accentColor,
+            ),
+          ],
+        ),
+        MarkerLayer(
+          markers: [
+            Marker(
+              point: kaabaPoint,
+              width: 34,
+              height: 34,
+              child: Container(
+                decoration: BoxDecoration(
+                  color: const Color(0xFF14161B),
+                  borderRadius: BorderRadius.circular(7),
+                  border: Border.all(color: const Color(0xFFD4AF37), width: 2),
+                  boxShadow: [
+                    BoxShadow(
+                      color: const Color(0xFFD4AF37).withOpacity(0.45),
+                      blurRadius: 8,
+                    ),
+                  ],
+                ),
+                child: Align(
+                  alignment: const Alignment(0, -0.35),
+                  child: Container(
+                    height: 3.5,
+                    color: const Color(0xFFD4AF37),
+                  ),
+                ),
+              ),
+            ),
+            Marker(
+              point: userPoint,
+              width: 26,
+              height: 26,
+              child: Container(
+                decoration: BoxDecoration(
+                  color: accentColor.withOpacity(0.28),
+                  shape: BoxShape.circle,
+                ),
+                child: Center(
+                  child: Container(
+                    width: 13,
+                    height: 13,
+                    decoration: BoxDecoration(
+                      color: accentColor,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.white, width: 2.2),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
     );
-    canvas.drawRect(
-      Rect.fromLTWH(rect.left, rect.top + 3.5, rect.width, 2.5),
-      Paint()..color = const Color(0xFFD4AF37),
+  }
+}
+
+class _MapOverlayButton extends StatelessWidget {
+  final IconData icon;
+  final String tooltip;
+  final bool isDark;
+  final VoidCallback onTap;
+
+  const _MapOverlayButton({
+    required this.icon,
+    required this.tooltip,
+    required this.isDark,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: (isDark ? Colors.black : Colors.white).withOpacity(0.8),
+      shape: CircleBorder(
+        side: BorderSide(color: AppConstants.borderColor(context)),
+      ),
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: onTap,
+        child: Tooltip(
+          message: tooltip,
+          child: Padding(
+            padding: const EdgeInsets.all(7),
+            child: Icon(
+              icon,
+              size: 17,
+              color: AppConstants.textPrimary(context),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _FullScreenQiblaMapPage extends StatefulWidget {
+  final double lat;
+  final double lng;
+  final double qiblaBearing;
+  final double distanceKm;
+
+  const _FullScreenQiblaMapPage({
+    required this.lat,
+    required this.lng,
+    required this.qiblaBearing,
+    required this.distanceKm,
+  });
+
+  @override
+  State<_FullScreenQiblaMapPage> createState() => _FullScreenQiblaMapPageState();
+}
+
+class _FullScreenQiblaMapPageState extends State<_FullScreenQiblaMapPage> {
+  final MapController _controller = MapController();
+  bool _ready = false;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _fitRoute() {
+    if (!_ready) return;
+    final bounds = LatLngBounds.fromPoints([
+      LatLng(widget.lat, widget.lng),
+      const LatLng(QiblaCalculator.kaabaLat, QiblaCalculator.kaabaLng),
+    ]);
+    _controller.fitCamera(
+      CameraFit.bounds(
+        bounds: bounds,
+        padding: const EdgeInsets.all(56),
+        maxZoom: 15.5,
+      ),
     );
   }
 
   @override
-  bool shouldRepaint(covariant _TrajectoryMapPainter oldDelegate) =>
-      oldDelegate.isDark != isDark ||
-      oldDelegate.accentColor != accentColor ||
-      oldDelegate.bearingDeg != bearingDeg;
+  Widget build(BuildContext context) {
+    final isDark = AppConstants.isDark(context);
+    final isAr = AppLocale.instance.isAr;
+    final tr = AppLocale.instance.tr;
+    final accentEmerald = isDark ? const Color(0xFF10B981) : AppConstants.secondary;
+    final primaryTxt = AppConstants.textPrimary(context);
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(
+          tr('خريطة القبلة', 'Qibla Map'),
+          style: GoogleFonts.ibmPlexSansArabic(fontWeight: FontWeight.bold, fontSize: 18),
+        ),
+        centerTitle: true,
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.my_location),
+            tooltip: tr('موقعي على الخريطة', 'My Location'),
+            onPressed: () {
+              if (_ready) {
+                _controller.move(LatLng(widget.lat, widget.lng), 15.5);
+              }
+            },
+          ),
+          IconButton(
+            icon: const Icon(Icons.mosque_outlined),
+            tooltip: tr('الكعبة المشرفة', 'Al-Kaaba'),
+            onPressed: () {
+              if (_ready) {
+                _controller.move(
+                  const LatLng(QiblaCalculator.kaabaLat, QiblaCalculator.kaabaLng),
+                  15.5,
+                );
+              }
+            },
+          ),
+          IconButton(
+            icon: const Icon(Icons.route),
+            tooltip: tr('إظهار المسار كاملاً', 'Fit Route to Kaaba'),
+            onPressed: _fitRoute,
+          ),
+        ],
+      ),
+      body: Stack(
+        children: [
+          _QiblaMapView(
+            controller: _controller,
+            lat: widget.lat,
+            lng: widget.lng,
+            isDark: isDark,
+            accentColor: accentEmerald,
+            fitPadding: const EdgeInsets.all(56),
+            onMapReady: () => _ready = true,
+          ),
+          Positioned(
+            left: 16,
+            right: 16,
+            bottom: 20,
+            child: SafeArea(
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                decoration: BoxDecoration(
+                  color: AppConstants.cardSurface(context).withOpacity(0.94),
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: AppConstants.borderColor(context)),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          isAr
+                              ? '${widget.distanceKm.toStringAsFixed(1)} كم'
+                              : '${widget.distanceKm.toStringAsFixed(1)} km',
+                          style: GoogleFonts.ibmPlexSansArabic(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                            color: primaryTxt,
+                          ),
+                        ),
+                        Text(
+                          tr('المسافة إلى الكعبة', 'Distance to Kaaba'),
+                          style: TextStyle(fontSize: 11, color: AppConstants.textSecondary(context)),
+                        ),
+                      ],
+                    ),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          '${widget.qiblaBearing.round()}°',
+                          style: GoogleFonts.ibmPlexSansArabic(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                            color: accentEmerald,
+                          ),
+                        ),
+                        Text(
+                          tr('زاوية القبلة من الشمال', 'Qibla Angle from North'),
+                          style: TextStyle(fontSize: 11, color: AppConstants.textSecondary(context)),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _CompassDialPainter extends CustomPainter {
@@ -931,6 +1286,7 @@ class _CompassDialPainter extends CustomPainter {
   final double qiblaBearingDeg;
   final bool isDark;
   final bool isAligned;
+  final bool isAr;
   final Color accentColor;
 
   _CompassDialPainter({
@@ -938,6 +1294,7 @@ class _CompassDialPainter extends CustomPainter {
     required this.qiblaBearingDeg,
     required this.isDark,
     required this.isAligned,
+    required this.isAr,
     required this.accentColor,
   });
 
@@ -1001,12 +1358,9 @@ class _CompassDialPainter extends CustomPainter {
       );
     }
 
-    const cardinals = {
-      0: 'ش',
-      90: 'ق',
-      180: 'ج',
-      270: 'غ',
-    };
+    final cardinals = isAr
+        ? const {0: 'ش', 90: 'ق', 180: 'ج', 270: 'غ'}
+        : const {0: 'N', 90: 'E', 180: 'S', 270: 'W'};
     for (final entry in cardinals.entries) {
       final rad = (entry.key - 90) * math.pi / 180.0;
       final labelR = radius - 32;
@@ -1023,7 +1377,7 @@ class _CompassDialPainter extends CustomPainter {
                 : (isDark ? const Color(0xFFD1D5DB) : const Color(0xFF374151)),
           ),
         ),
-        textDirection: TextDirection.rtl,
+        textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
       )..layout();
 
       canvas.save();
@@ -1090,6 +1444,7 @@ class _CompassDialPainter extends CustomPainter {
       oldDelegate.qiblaBearingDeg != qiblaBearingDeg ||
       oldDelegate.isDark != isDark ||
       oldDelegate.isAligned != isAligned ||
+      oldDelegate.isAr != isAr ||
       oldDelegate.accentColor != accentColor;
 }
 
@@ -1119,6 +1474,7 @@ class _CalibrationSheetState extends State<_CalibrationSheet>
     final primaryTxt = AppConstants.textPrimary(context);
     final secondaryTxt = AppConstants.textSecondary(context);
     final accentColor = isDark ? const Color(0xFF10B981) : AppConstants.secondary;
+    final tr = AppLocale.instance.tr;
 
     return SafeArea(
       child: Padding(
@@ -1130,7 +1486,7 @@ class _CalibrationSheetState extends State<_CalibrationSheet>
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  'معايرة البوصلة',
+                  tr('معايرة البوصلة', 'Calibrate Compass'),
                   style: GoogleFonts.ibmPlexSansArabic(
                     fontSize: 16,
                     fontWeight: FontWeight.bold,
@@ -1160,7 +1516,10 @@ class _CalibrationSheetState extends State<_CalibrationSheet>
             ),
             const SizedBox(height: 12),
             Text(
-              'حرّك هاتفك في الهواء على شكل رقم 8 ثلاث مرات للوصول إلى أعلى دقة للبوصلة',
+              tr(
+                'حرّك هاتفك في الهواء على شكل رقم 8 ثلاث مرات للوصول إلى أعلى دقة للبوصلة',
+                'Move your phone in a figure-8 motion three times for maximum compass accuracy',
+              ),
               textAlign: TextAlign.center,
               style: GoogleFonts.ibmPlexSansArabic(
                 fontSize: 13,
@@ -1179,7 +1538,7 @@ class _CalibrationSheetState extends State<_CalibrationSheet>
                   padding: const EdgeInsets.symmetric(vertical: 12),
                 ),
                 onPressed: () => Navigator.pop(context),
-                child: const Text('إغلاق', style: TextStyle(fontWeight: FontWeight.bold)),
+                child: Text(tr('إغلاق', 'Close'), style: const TextStyle(fontWeight: FontWeight.bold)),
               ),
             ),
           ],
