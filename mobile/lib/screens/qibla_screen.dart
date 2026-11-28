@@ -1006,10 +1006,10 @@ class _QiblaMapView extends StatelessWidget {
       children: [
         TileLayer(
           urlTemplate: isDark
-              ? 'https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png'
-              : 'https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',
+              ? 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}'
+              : 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
           userAgentPackageName: 'com.moamenmoheb.adhkar_sanctuary',
-          maxNativeZoom: 19,
+          maxNativeZoom: isDark ? 16 : 18,
         ),
         PolylineLayer(
           polylines: [
