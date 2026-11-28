@@ -4,6 +4,7 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/models.dart';
+import '../core/utils/app_locale.dart';
 import '../core/utils/hijri_calendar.dart';
 
 class SupabaseService extends ChangeNotifier {
@@ -405,9 +406,10 @@ class SupabaseService extends ChangeNotifier {
 
   // ================= FRIENDSHIPS & SOCIAL =================
   Future<String> sendFriendRequestByCode(String code) async {
-    if (currentUser == null) throw Exception('يجب تسجيل الدخول لإرسال طلب صداقة');
+    final tr = AppLocale.instance.tr;
+    if (currentUser == null) throw Exception(tr('يجب تسجيل الدخول لإرسال طلب صداقة', 'Please sign in to send friend requests'));
     final cleanCode = code.trim().toUpperCase();
-    if (cleanCode.isEmpty) throw Exception('يرجى إدخال كود الصداقة');
+    if (cleanCode.isEmpty) throw Exception(tr('يرجى إدخال كود الصداقة', 'Please enter a friend code'));
 
     final target = await client
         .from('profiles')
@@ -415,10 +417,10 @@ class SupabaseService extends ChangeNotifier {
         .eq('friend_code', cleanCode)
         .maybeSingle();
 
-    if (target == null) throw Exception('لم يتم العثور على مستخدم بهذا الكود');
+    if (target == null) throw Exception(tr('لم يتم العثور على مستخدم بهذا الكود', 'No user found with that code'));
     final targetId = target['id'] as String;
-    final targetName = (target['display_name'] ?? 'المستخدم').toString();
-    if (targetId == currentUser!.id) throw Exception('لا يمكنك إرسال طلب صداقة لنفسك');
+    final targetName = (target['display_name'] ?? tr('المستخدم', 'User')).toString();
+    if (targetId == currentUser!.id) throw Exception(tr('لا يمكنك إرسال طلب صداقة لنفسك', 'You cannot send a friend request to yourself'));
 
     final existing = await client
         .from('friendships')
@@ -429,13 +431,13 @@ class SupabaseService extends ChangeNotifier {
     if (existing != null) {
       final status = existing['status']?.toString();
       if (status == 'accepted') {
-        throw Exception('أنت و $targetName أصدقاء بالفعل!');
+        throw Exception(tr('أنت و $targetName أصدقاء بالفعل!', 'You and $targetName are already friends!'));
       } else if (status == 'pending') {
         if (existing['user_id'] == currentUser!.id) {
-          throw Exception('تم إرسال طلب الصداقة مسبقاً وهو بانتظار القبول');
+          throw Exception(tr('تم إرسال طلب الصداقة مسبقاً وهو بانتظار القبول', 'Friend request already sent and pending'));
         } else {
           await respondToFriendRequest(existing['id'].toString(), true);
-          return 'تم قبول طلب الصداقة الوارد من $targetName مباشرة!';
+          return tr('تم قبول طلب الصداقة الوارد من $targetName مباشرة!', 'Accepted incoming friend request from $targetName!');
         }
       } else if (status == 'declined') {
         await client.from('friendships').delete().eq('id', existing['id']);
@@ -447,7 +449,7 @@ class SupabaseService extends ChangeNotifier {
       'friend_id': targetId,
       'status': 'pending',
     });
-    return 'تم إرسال طلب الصداقة إلى $targetName بنجاح';
+    return tr('تم إرسال طلب الصداقة إلى $targetName بنجاح', 'Friend request sent to $targetName');
   }
 
   Future<List<Map<String, dynamic>>> fetchFriendRequests() async {

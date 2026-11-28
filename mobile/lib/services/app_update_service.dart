@@ -8,6 +8,7 @@ import 'package:open_filex/open_filex.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
 import '../core/constants/constants.dart';
+import '../core/utils/app_locale.dart';
 
 class AppUpdateInfo {
   final String currentVersion;
@@ -23,6 +24,23 @@ class AppUpdateInfo {
     required this.downloadUrl,
     required this.sizeBytes,
   });
+
+  String localizedReleaseNotes(bool isAr) {
+    final trimmed = releaseNotes.trim();
+    if (trimmed.isEmpty) {
+      return isAr
+          ? 'يتوفر إصدار أحدث مع تحسينات ومميزات جديدة.'
+          : 'A newer version with improvements and fixes is available.';
+    }
+    if (trimmed.contains('---EN---')) {
+      final parts = trimmed.split('---EN---');
+      return (isAr ? parts.first : parts.last).trim();
+    }
+    if (!isAr && trimmed.contains('نسخة مقسّمة حسب معمارية المعالج')) {
+      return 'Adhkar Sanctuary v$latestVersion — optimized split APK per CPU architecture (arm64-v8a / armeabi-v7a / x86_64) for smaller downloads and faster updates.';
+    }
+    return trimmed;
+  }
 }
 
 class AppUpdateService {
@@ -142,7 +160,10 @@ class AppUpdateService {
       final request = http.Request('GET', Uri.parse(update.downloadUrl));
       final response = await client.send(request);
       if (response.statusCode != 200) {
-        onError('تعذر تحميل التحديث (رمز ${response.statusCode})');
+        onError(AppLocale.instance.tr(
+          'تعذر تحميل التحديث (رمز ${response.statusCode})',
+          'Failed to download update (code ${response.statusCode})',
+        ));
         return;
       }
 
@@ -172,10 +193,16 @@ class AppUpdateService {
         type: 'application/vnd.android.package-archive',
       );
       if (result.type != ResultType.done) {
-        onError('تم تحميل الملف. يرجى السماح بتثبيت التطبيقات من هذا المصدر ثم المحاولة مجدداً (${result.message}).');
+        onError(AppLocale.instance.tr(
+          'تم تحميل الملف. يرجى السماح بتثبيت التطبيقات من هذا المصدر ثم المحاولة مجدداً (${result.message}).',
+          'Update downloaded. Please allow installing apps from this source and try again (${result.message}).',
+        ));
       }
     } catch (e) {
-      onError('حدث خطأ أثناء تحميل أو تثبيت التحديث: $e');
+      onError(AppLocale.instance.tr(
+        'حدث خطأ أثناء تحميل أو تثبيت التحديث: $e',
+        'Error downloading or installing update: $e',
+      ));
     } finally {
       client.close();
     }
@@ -242,6 +269,8 @@ class _UpdateDialogState extends State<_UpdateDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final isAr = AppLocale.instance.isAr;
+    final tr = AppLocale.instance.tr;
     final sizeText = widget.update.sizeBytes > 0 ? '(${_mb(widget.update.sizeBytes)} MB)' : '';
     return AlertDialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
@@ -258,7 +287,10 @@ class _UpdateDialogState extends State<_UpdateDialog> {
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              'يتوفر تحديث جديد v${widget.update.latestVersion}',
+              tr(
+                'يتوفر تحديث جديد v${widget.update.latestVersion}',
+                'New Update Available v${widget.update.latestVersion}',
+              ),
               style: GoogleFonts.ibmPlexSansArabic(fontWeight: FontWeight.bold, fontSize: 16, color: AppConstants.textPrimary(context)),
             ),
           ),
@@ -269,7 +301,10 @@ class _UpdateDialogState extends State<_UpdateDialog> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'الإصدار الحالي: ${widget.update.currentVersion} ➔ الجديد: ${widget.update.latestVersion} $sizeText',
+            tr(
+              'الإصدار الحالي: ${widget.update.currentVersion} ➔ الجديد: ${widget.update.latestVersion} $sizeText',
+              'Current: ${widget.update.currentVersion} ➔ New: ${widget.update.latestVersion} $sizeText',
+            ),
             style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppConstants.textSecondary(context)),
           ),
           const SizedBox(height: 10),
@@ -277,7 +312,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
             constraints: const BoxConstraints(maxHeight: 140),
             child: SingleChildScrollView(
               child: Text(
-                widget.update.releaseNotes,
+                widget.update.localizedReleaseNotes(isAr),
                 style: TextStyle(fontSize: 12, height: 1.5, color: AppConstants.textPrimary(context)),
               ),
             ),
@@ -296,8 +331,11 @@ class _UpdateDialogState extends State<_UpdateDialog> {
             const SizedBox(height: 6),
             Text(
               _total > 0
-                  ? 'جاري التحميل: ${(_progress * 100).toInt()}% (${_mb(_received)} / ${_mb(_total)} MB)'
-                  : 'جاري تحميل التحديث من داخل التطبيق...',
+                  ? tr(
+                      'جاري التحميل: ${(_progress * 100).toInt()}% (${_mb(_received)} / ${_mb(_total)} MB)',
+                      'Downloading: ${(_progress * 100).toInt()}% (${_mb(_received)} / ${_mb(_total)} MB)',
+                    )
+                  : tr('جاري تحميل التحديث من داخل التطبيق...', 'Downloading update inside app...'),
               style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppConstants.textPrimary(context)),
             ),
           ],
@@ -311,7 +349,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
         if (!_downloading)
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('لاحقاً'),
+            child: Text(tr('لاحقاً', 'Later')),
           ),
         ElevatedButton.icon(
           style: ElevatedButton.styleFrom(
@@ -320,7 +358,9 @@ class _UpdateDialogState extends State<_UpdateDialog> {
           ),
           onPressed: _downloading ? null : _startUpdate,
           icon: const Icon(Icons.download, size: 18),
-          label: Text(_downloading ? 'جاري التحميل...' : 'تحديث وتثبيت الآن'),
+          label: Text(_downloading
+              ? tr('جاري التحميل...', 'Downloading...')
+              : tr('تحديث وتثبيت الآن', 'Update & Install Now')),
         ),
       ],
     );

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../core/constants/constants.dart';
+import '../core/utils/app_locale.dart';
 import '../models/models.dart';
 import '../services/supabase_service.dart';
 import 'auth_screen.dart';
@@ -80,12 +81,16 @@ class _FriendsScreenState extends State<FriendsScreen> {
       await _loadAll();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(accept ? 'تم قبول طلب الصداقة' : 'تم رفض طلب الصداقة')),
+          SnackBar(content: Text(accept
+              ? AppLocale.instance.tr('تم قبول طلب الصداقة', 'Friend request accepted')
+              : AppLocale.instance.tr('تم رفض طلب الصداقة', 'Friend request declined'))),
         );
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('حدث خطأ أثناء تنفيذ الطلب')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(AppLocale.instance.tr('حدث خطأ أثناء تنفيذ الطلب', 'Failed to process request'))),
+        );
       }
     }
   }
@@ -95,24 +100,27 @@ class _FriendsScreenState extends State<FriendsScreen> {
       await _service.removeFriend(id);
       await _loadAll();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم إلغاء الطلب')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(AppLocale.instance.tr('تم إلغاء الطلب', 'Request cancelled'))),
+        );
       }
     } catch (_) {}
   }
 
   Future<void> _confirmAndRemoveFriend(String friendshipId, String name) async {
+    final tr = AppLocale.instance.tr;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        title: Text('إزالة صديق', style: GoogleFonts.ibmPlexSansArabic(fontWeight: FontWeight.bold)),
-        content: Text('هل تريد إزالة "$name" من قائمة أصدقائك؟'),
+        title: Text(tr('إزالة صديق', 'Remove Friend'), style: GoogleFonts.ibmPlexSansArabic(fontWeight: FontWeight.bold)),
+        content: Text(tr('هل تريد إزالة "$name" من قائمة أصدقائك؟', 'Remove "$name" from your friends list?')),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('إلغاء', 'Cancel'))),
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent, foregroundColor: Colors.white),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('إزالة'),
+            child: Text(tr('إزالة', 'Remove')),
           ),
         ],
       ),
@@ -122,11 +130,11 @@ class _FriendsScreenState extends State<FriendsScreen> {
       await _service.removeFriend(friendshipId);
       await _loadAll();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تمت إزالة الصديق')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('تمت إزالة الصديق', 'Friend removed'))));
       }
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تعذر إزالة الصديق')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('تعذر إزالة الصديق', 'Could not remove friend'))));
       }
     }
   }
@@ -136,13 +144,15 @@ class _FriendsScreenState extends State<FriendsScreen> {
     final primaryTxt = AppConstants.textPrimary(context);
     final secondaryTxt = AppConstants.textSecondary(context);
     final selectedBg = AppConstants.accentBg(context);
+    final isAr = AppLocale.instance.isAr;
+    final tr = AppLocale.instance.tr;
     final user = _service.currentUser;
     final profile = _service.currentProfile;
 
     if (user == null) {
       return Scaffold(
         appBar: AppBar(
-          title: Text('الأصدقاء والطلبات', style: GoogleFonts.ibmPlexSansArabic(fontWeight: FontWeight.bold, fontSize: 18)),
+          title: Text(tr('الأصدقاء والطلبات', 'Friends & Requests'), style: GoogleFonts.ibmPlexSansArabic(fontWeight: FontWeight.bold, fontSize: 18)),
           centerTitle: true,
         ),
         body: Center(
@@ -153,14 +163,14 @@ class _FriendsScreenState extends State<FriendsScreen> {
               children: [
                 Icon(Icons.group_add, size: 72, color: secondaryTxt),
                 const SizedBox(height: 16),
-                Text('سجل دخولك لإضافة الأصدقاء وقبول طلبات الصداقة', style: TextStyle(color: primaryTxt, fontSize: 15, fontWeight: FontWeight.bold), textAlign: TextAlign.center),
+                Text(tr('سجل دخولك لإضافة الأصدقاء وقبول طلبات الصداقة', 'Sign in to add friends and manage requests'), style: TextStyle(color: primaryTxt, fontSize: 15, fontWeight: FontWeight.bold), textAlign: TextAlign.center),
                 const SizedBox(height: 20),
                 ElevatedButton(
                   style: ElevatedButton.styleFrom(backgroundColor: selectedBg, foregroundColor: Colors.white),
                   onPressed: () {
                     Navigator.push(context, MaterialPageRoute(builder: (_) => const AuthScreen())).then((_) => _loadAll());
                   },
-                  child: const Text('تسجيل الدخول / إنشاء حساب'),
+                  child: Text(tr('تسجيل الدخول / إنشاء حساب', 'Sign In / Create Account')),
                 ),
               ],
             ),
@@ -173,7 +183,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text('الأصدقاء وطلبات الصداقة', style: GoogleFonts.ibmPlexSansArabic(fontWeight: FontWeight.bold, fontSize: 18)),
+        title: Text(tr('الأصدقاء وطلبات الصداقة', 'Friends & Requests'), style: GoogleFonts.ibmPlexSansArabic(fontWeight: FontWeight.bold, fontSize: 18)),
         centerTitle: true,
         actions: [
           IconButton(icon: const Icon(Icons.refresh), onPressed: _loadAll),
@@ -202,17 +212,17 @@ class _FriendsScreenState extends State<FriendsScreen> {
                           Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text('كود الصداقة الخاص بك', style: TextStyle(fontSize: 12, color: secondaryTxt)),
+                              Text(tr('كود الصداقة الخاص بك', 'Your Friend Code'), style: TextStyle(fontSize: 12, color: secondaryTxt)),
                               const SizedBox(height: 4),
                               Text(myCode, style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: primaryTxt, letterSpacing: 1)),
                             ],
                           ),
                           OutlinedButton.icon(
                             icon: const Icon(Icons.copy, size: 16),
-                            label: const Text('نسخ'),
+                            label: Text(tr('نسخ', 'Copy')),
                             onPressed: () {
                               Clipboard.setData(ClipboardData(text: myCode));
-                              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم نسخ كود الصداقة')));
+                              ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('تم نسخ كود الصداقة', 'Friend code copied'))));
                             },
                           ),
                         ],
@@ -235,7 +245,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('إضافة صديق جديد', style: GoogleFonts.ibmPlexSansArabic(fontWeight: FontWeight.bold, fontSize: 15, color: primaryTxt)),
+                          Text(tr('إضافة صديق جديد', 'Add New Friend'), style: GoogleFonts.ibmPlexSansArabic(fontWeight: FontWeight.bold, fontSize: 15, color: primaryTxt)),
                           const SizedBox(height: 10),
                           Row(
                             children: [
@@ -244,7 +254,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
                                   controller: _codeController,
                                   textCapitalization: TextCapitalization.characters,
                                   decoration: InputDecoration(
-                                    hintText: 'أدخل كود الصديق (مثل ADK-7A2B)',
+                                    hintText: tr('أدخل كود الصديق (مثل ADK-7A2B)', 'Enter friend code (e.g. ADK-7A2B)'),
                                     prefixIcon: const Icon(Icons.person_add_alt_1),
                                     filled: true,
                                     fillColor: AppConstants.activeSurface(context),
@@ -264,7 +274,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
                                 onPressed: _sending ? null : _sendRequest,
                                 child: _sending
                                     ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                                    : const Text('إرسال', style: TextStyle(fontWeight: FontWeight.bold)),
+                                    : Text(tr('إرسال', 'Send'), style: const TextStyle(fontWeight: FontWeight.bold)),
                               ),
                             ],
                           ),
@@ -277,13 +287,13 @@ class _FriendsScreenState extends State<FriendsScreen> {
                   if (_incomingRequests.isNotEmpty) ...[
                     const SizedBox(height: 18),
                     Text(
-                      'طلبات الصداقة الواردة (${_incomingRequests.length})',
+                      tr('طلبات الصداقة الواردة (${_incomingRequests.length})', 'Incoming Requests (${_incomingRequests.length})'),
                       style: GoogleFonts.ibmPlexSansArabic(fontWeight: FontWeight.bold, fontSize: 15, color: primaryTxt),
                     ),
                     const SizedBox(height: 8),
                     ..._incomingRequests.map((req) {
                       final sender = (req['sender'] as Map<String, dynamic>?) ?? {};
-                      final name = (sender['display_name'] ?? 'مستخدم').toString();
+                      final name = (sender['display_name'] ?? tr('مستخدم', 'User')).toString();
                       final code = (sender['friend_code'] ?? '').toString();
                       final avatar = (sender['avatar_id'] ?? 'm1').toString();
                       final reqId = req['id'].toString();
@@ -328,7 +338,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
                                   minimumSize: Size.zero,
                                 ),
                                 onPressed: () => _respond(reqId, true),
-                                child: const Text('قبول', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                                child: Text(tr('قبول', 'Accept'), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
                               ),
                               const SizedBox(width: 6),
                               OutlinedButton(
@@ -339,7 +349,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
                                   minimumSize: Size.zero,
                                 ),
                                 onPressed: () => _respond(reqId, false),
-                                child: const Text('رفض', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                                child: Text(tr('رفض', 'Decline'), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
                               ),
                             ],
                           ),
@@ -352,13 +362,13 @@ class _FriendsScreenState extends State<FriendsScreen> {
                   if (_sentRequests.isNotEmpty) ...[
                     const SizedBox(height: 18),
                     Text(
-                      'طلبات مرسلة بانتظار الموافقة (${_sentRequests.length})',
+                      tr('طلبات مرسلة بانتظار الموافقة (${_sentRequests.length})', 'Pending Sent Requests (${_sentRequests.length})'),
                       style: GoogleFonts.ibmPlexSansArabic(fontWeight: FontWeight.bold, fontSize: 14, color: secondaryTxt),
                     ),
                     const SizedBox(height: 8),
                     ..._sentRequests.map((req) {
                       final rec = (req['recipient'] as Map<String, dynamic>?) ?? {};
-                      final name = (rec['display_name'] ?? 'مستخدم').toString();
+                      final name = (rec['display_name'] ?? tr('مستخدم', 'User')).toString();
                       final code = (rec['friend_code'] ?? '').toString();
                       final reqId = req['id'].toString();
 
@@ -375,7 +385,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
                           subtitle: Text(code, style: TextStyle(fontSize: 11, color: secondaryTxt)),
                           trailing: TextButton(
                             onPressed: () => _cancelSent(reqId),
-                            child: const Text('إلغاء الطلب', style: TextStyle(color: Colors.redAccent, fontSize: 12)),
+                            child: Text(tr('إلغاء الطلب', 'Cancel Request'), style: const TextStyle(color: Colors.redAccent, fontSize: 12)),
                           ),
                         ),
                       );
@@ -385,7 +395,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
                   // 5. Accepted Friends List with Remove Option
                   const SizedBox(height: 18),
                   Text(
-                    'أصدقائي (${_friends.length})',
+                    tr('أصدقائي (${_friends.length})', 'My Friends (${_friends.length})'),
                     style: GoogleFonts.ibmPlexSansArabic(fontWeight: FontWeight.bold, fontSize: 15, color: primaryTxt),
                   ),
                   const SizedBox(height: 8),
@@ -400,7 +410,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
                       child: Padding(
                         padding: const EdgeInsets.all(20),
                         child: Center(
-                          child: Text('لا يوجد أصدقاء بعد. أضف أصدقاءك بالكود أعلاه!', style: TextStyle(fontSize: 13, color: secondaryTxt)),
+                          child: Text(tr('لا يوجد أصدقاء بعد. أضف أصدقاءك بالكود أعلاه!', 'No friends yet. Add friends using the code above!'), style: TextStyle(fontSize: 13, color: secondaryTxt)),
                         ),
                       ),
                     )
@@ -428,10 +438,13 @@ class _FriendsScreenState extends State<FriendsScreen> {
                             ),
                           ),
                           title: Text(f.displayName, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: primaryTxt)),
-                          subtitle: Text('${f.friendCode} • ${f.totalPoints} نقطة', style: TextStyle(fontSize: 12, color: secondaryTxt)),
+                          subtitle: Text(
+                            isAr ? '${f.friendCode} • ${f.totalPoints} نقطة' : '${f.friendCode} • ${f.totalPoints} pts',
+                            style: TextStyle(fontSize: 12, color: secondaryTxt),
+                          ),
                           trailing: IconButton(
                             icon: const Icon(Icons.person_remove, color: Colors.redAccent),
-                            tooltip: 'إزالة الصديق',
+                            tooltip: tr('إزالة الصديق', 'Remove Friend'),
                             onPressed: () => _confirmAndRemoveFriend(fId, f.displayName),
                           ),
                         ),

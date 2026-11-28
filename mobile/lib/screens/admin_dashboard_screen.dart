@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../core/utils/app_locale.dart';
 import '../services/supabase_service.dart';
 import '../models/models.dart';
 
@@ -36,24 +37,25 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     final virtueController = TextEditingController(text: dhikr?.virtue ?? '');
     final repeatsController = TextEditingController(text: (dhikr?.repeats ?? 1).toString());
 
+    final tr = AppLocale.instance.tr;
     showDialog(
       context: context,
       builder: (context) {
         return AlertDialog(
-          title: Text(dhikr == null ? 'إضافة ذكر جديد' : 'تعديل الذكر', style: GoogleFonts.ibmPlexSansArabic()),
+          title: Text(dhikr == null ? tr('إضافة ذكر جديد', 'Add New Dhikr') : tr('تعديل الذكر', 'Edit Dhikr'), style: GoogleFonts.ibmPlexSansArabic()),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                TextField(controller: titleController, decoration: const InputDecoration(labelText: 'العنوان الإداري')),
-                TextField(controller: textController, decoration: const InputDecoration(labelText: 'متن الذكر بالتشكيل'), maxLines: 3),
-                TextField(controller: virtueController, decoration: const InputDecoration(labelText: 'فضل وثواب الذكر')),
-                TextField(controller: repeatsController, decoration: const InputDecoration(labelText: 'عدد التكرار'), keyboardType: TextInputType.number),
+                TextField(controller: titleController, decoration: InputDecoration(labelText: tr('العنوان الإداري', 'Title'))),
+                TextField(controller: textController, decoration: InputDecoration(labelText: tr('متن الذكر بالتشكيل', 'Dhikr Arabic Text')), maxLines: 3),
+                TextField(controller: virtueController, decoration: InputDecoration(labelText: tr('فضل وثواب الذكر', 'Virtue / Reward'))),
+                TextField(controller: repeatsController, decoration: InputDecoration(labelText: tr('عدد التكرار', 'Repeats')), keyboardType: TextInputType.number),
               ],
             ),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')),
+            TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('إلغاء', 'Cancel'))),
             ElevatedButton(
               onPressed: () async {
                 final newDhikr = DhikrModel(
@@ -69,7 +71,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 Navigator.pop(context);
                 _load();
               },
-              child: const Text('حفظ'),
+              child: Text(tr('حفظ', 'Save')),
             ),
           ],
         );
@@ -79,9 +81,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final tr = AppLocale.instance.tr;
     return Scaffold(
       appBar: AppBar(
-        title: Text('لوحة تحكم المسؤول', style: GoogleFonts.ibmPlexSansArabic(fontWeight: FontWeight.bold)),
+        title: Text(tr('لوحة تحكم المسؤول', 'Admin Dashboard'), style: GoogleFonts.ibmPlexSansArabic(fontWeight: FontWeight.bold)),
         actions: [
           IconButton(
             icon: const Icon(Icons.add),

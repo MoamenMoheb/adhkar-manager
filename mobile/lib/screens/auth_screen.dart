@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../services/supabase_service.dart';
 import '../core/constants/constants.dart';
+import '../core/utils/app_locale.dart';
 
 class AuthScreen extends StatefulWidget {
   const AuthScreen({super.key});
@@ -39,19 +40,23 @@ class _AuthScreenState extends State<AuthScreen> {
         );
         if (res.session == null) {
           if (!mounted) return;
+          final tr = AppLocale.instance.tr;
           await showDialog(
             context: context,
             builder: (ctx) => AlertDialog(
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
               title: Row(
-                children: const [
-                  Icon(Icons.mark_email_read, color: AppConstants.tertiary),
-                  SizedBox(width: 8),
-                  Text('تأكيد البريد الإلكتروني', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                children: [
+                  const Icon(Icons.mark_email_read, color: AppConstants.tertiary),
+                  const SizedBox(width: 8),
+                  Text(tr('تأكيد البريد الإلكتروني', 'Confirm Email'), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
                 ],
               ),
               content: Text(
-                'تم إرسال رابط تأكيد الحساب إلى:\n${_emailController.text.trim()}\n\nيرجى فتح بريدك والضغط على رابط التفعيل، ثم العودة لتسجيل الدخول.',
+                tr(
+                  'تم إرسال رابط تأكيد الحساب إلى:\n${_emailController.text.trim()}\n\nيرجى فتح بريدك والضغط على رابط التفعيل، ثم العودة لتسجيل الدخول.',
+                  'A confirmation link has been sent to:\n${_emailController.text.trim()}\n\nPlease open your email, tap the activation link, then return to sign in.',
+                ),
                 style: const TextStyle(fontSize: 13, height: 1.5),
               ),
               actions: [
@@ -61,7 +66,7 @@ class _AuthScreenState extends State<AuthScreen> {
                     Navigator.pop(ctx);
                     setState(() => _isSignUp = false);
                   },
-                  child: const Text('حسناً، الانتقال لتسجيل الدخول', style: TextStyle(color: Colors.white)),
+                  child: Text(tr('حسناً، الانتقال لتسجيل الدخول', 'OK, Go to Sign In'), style: const TextStyle(color: Colors.white)),
                 ),
               ],
             ),
@@ -84,8 +89,9 @@ class _AuthScreenState extends State<AuthScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final tr = AppLocale.instance.tr;
     return Scaffold(
-      appBar: AppBar(title: Text(_isSignUp ? 'إنشاء حساب جديد' : 'تسجيل الدخول', style: GoogleFonts.ibmPlexSansArabic())),
+      appBar: AppBar(title: Text(_isSignUp ? tr('إنشاء حساب جديد', 'Create Account') : tr('تسجيل الدخول', 'Sign In'), style: GoogleFonts.ibmPlexSansArabic())),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
         child: Column(
@@ -111,7 +117,7 @@ class _AuthScreenState extends State<AuthScreen> {
               ),
             ),
             Text(
-              'روضة الأذكار',
+              tr('روضة الأذكار', 'Adhkar Sanctuary'),
               style: GoogleFonts.ibmPlexSansArabic(fontSize: 18, fontWeight: FontWeight.bold, color: AppConstants.textPrimary(context)),
             ),
             const SizedBox(height: 20),
@@ -126,16 +132,16 @@ class _AuthScreenState extends State<AuthScreen> {
             if (_isSignUp) ...[
               TextField(
                 controller: _nameController,
-                decoration: const InputDecoration(labelText: 'الاسم المعروض للأصدقاء', prefixIcon: Icon(Icons.person)),
+                decoration: InputDecoration(labelText: tr('الاسم المعروض للأصدقاء', 'Display Name'), prefixIcon: const Icon(Icons.person)),
               ),
               const SizedBox(height: 16),
               // Gender selection (Crucial for separated male/female dashboards!)
               Row(
                 children: [
-                  const Text('الجنس:', style: TextStyle(fontWeight: FontWeight.bold)),
+                  Text(tr('الجنس:', 'Gender:'), style: const TextStyle(fontWeight: FontWeight.bold)),
                   const SizedBox(width: 16),
                   ChoiceChip(
-                    label: const Text('رجل'),
+                    label: Text(tr('رجل', 'Male')),
                     selected: _gender == 'male',
                     selectedColor: AppConstants.accentBg(context),
                     labelStyle: TextStyle(color: _gender == 'male' ? Colors.white : AppConstants.textSecondary(context)),
@@ -143,7 +149,7 @@ class _AuthScreenState extends State<AuthScreen> {
                   ),
                   const SizedBox(width: 8),
                   ChoiceChip(
-                    label: const Text('امرأة'),
+                    label: Text(tr('امرأة', 'Female')),
                     selected: _gender == 'female',
                     selectedColor: AppConstants.accentBg(context),
                     labelStyle: TextStyle(color: _gender == 'female' ? Colors.white : AppConstants.textSecondary(context)),
@@ -155,13 +161,13 @@ class _AuthScreenState extends State<AuthScreen> {
             ],
             TextField(
               controller: _emailController,
-              decoration: const InputDecoration(labelText: 'البريد الإلكتروني', prefixIcon: Icon(Icons.email)),
+              decoration: InputDecoration(labelText: tr('البريد الإلكتروني', 'Email'), prefixIcon: const Icon(Icons.email)),
               keyboardType: TextInputType.emailAddress,
             ),
             const SizedBox(height: 16),
             TextField(
               controller: _passwordController,
-              decoration: const InputDecoration(labelText: 'كلمة المرور', prefixIcon: Icon(Icons.lock)),
+              decoration: InputDecoration(labelText: tr('كلمة المرور', 'Password'), prefixIcon: const Icon(Icons.lock)),
               obscureText: true,
             ),
             const SizedBox(height: 24),
@@ -173,13 +179,13 @@ class _AuthScreenState extends State<AuthScreen> {
                 onPressed: _loading ? null : _submit,
                 child: _loading
                     ? const CircularProgressIndicator(color: Colors.white)
-                    : Text(_isSignUp ? 'إنشاء حساب والبدء في التنافس' : 'تسجيل الدخول', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                    : Text(_isSignUp ? tr('إنشاء حساب والبدء في التنافس', 'Create Account') : tr('تسجيل الدخول', 'Sign In'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
               ),
             ),
             const SizedBox(height: 16),
             TextButton(
               onPressed: () => setState(() => _isSignUp = !_isSignUp),
-              child: Text(_isSignUp ? 'لديك حساب بالفعل؟ سجل دخولك' : 'ليس لديك حساب؟ أنشئ حساباً جديداً'),
+              child: Text(_isSignUp ? tr('لديك حساب بالفعل؟ سجل دخولك', 'Already have an account? Sign in') : tr('ليس لديك حساب؟ أنشئ حساباً جديداً', "Don't have an account? Sign up")),
             ),
           ],
         ),

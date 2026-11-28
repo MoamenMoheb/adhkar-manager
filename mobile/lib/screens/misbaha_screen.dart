@@ -124,7 +124,10 @@ class MisbahaScreenState extends State<MisbahaScreen> {
       HapticFeedback.heavyImpact();
       if (_mode == 'free') {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('أتممت $_freeTarget تسبيحة! تقبل الله'), duration: const Duration(seconds: 2)),
+          SnackBar(
+            content: Text(AppLocale.instance.tr('أتممت $_freeTarget تسبيحة! تقبل الله', 'Completed $_freeTarget Tasbih! May Allah accept it')),
+            duration: const Duration(seconds: 2),
+          ),
         );
         setState(() => _counter = 0);
         return;
@@ -160,8 +163,8 @@ class MisbahaScreenState extends State<MisbahaScreen> {
         SnackBar(
           content: Text(
             _mode == 'morning'
-                ? 'تم إتمام أذكار الصباح واحتسابها في الورد اليومي'
-                : 'تم إتمام أذكار المساء واحتسابها في الورد اليومي',
+                ? AppLocale.instance.tr('تم إتمام أذكار الصباح واحتسابها في الورد اليومي', 'Morning Adhkar completed & recorded in Daily Worship')
+                : AppLocale.instance.tr('تم إتمام أذكار المساء واحتسابها في الورد اليومي', 'Evening Adhkar completed & recorded in Daily Worship'),
           ),
         ),
       );

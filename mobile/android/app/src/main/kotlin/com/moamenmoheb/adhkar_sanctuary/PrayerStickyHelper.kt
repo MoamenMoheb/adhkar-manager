@@ -52,6 +52,7 @@ object PrayerStickyHelper {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val raw = prefs.getString(KEY_SCHEDULE, null) ?: return null
         val now = System.currentTimeMillis()
+        val isAr = AzanOverlayHelper.isArabic(context)
         return try {
             val arr = JSONArray(raw)
             var activePostAzan: StickyPrayerDisplayState? = null
@@ -60,8 +61,12 @@ object PrayerStickyHelper {
             for (i in 0 until arr.length()) {
                 val obj = arr.getJSONObject(i)
                 val key = obj.optString("key", "fajr")
-                val title = obj.optString("title", "الصلاة القادمة")
-                val body = obj.optString("body", "")
+                val titleAr = obj.optString("title", "الصلاة القادمة")
+                val titleEn = obj.optString("titleEn", titleAr)
+                val bodyAr = obj.optString("body", "")
+                val bodyEn = obj.optString("bodyEn", bodyAr)
+                val title = if (isAr) titleAr else titleEn
+                val body = if (isAr) bodyAr else bodyEn
                 val timeMs = obj.getLong("timeMs")
 
                 if (key != "sunrise" && now >= timeMs && now < timeMs + POST_AZAN_WINDOW_MS) {

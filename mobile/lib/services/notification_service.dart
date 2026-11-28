@@ -54,23 +54,39 @@ class NotificationService {
 
   static const int _ongoingPrayerNotifId = 8888;
   static const String _ongoingChannelId = 'adhkar_ongoing_salah_v2';
-  static const String _ongoingChannelName = 'إشعار الصلاة القادمة الدائم';
-  static const String _ongoingChannelDesc = 'يعرض الصلاة القادمة والعد التنازلي بشكل ثابت في شريط الإشعارات';
+  static String get _ongoingChannelName =>
+      AppLocale.instance.tr('إشعار الصلاة القادمة الدائم', 'Sticky Next Prayer Notification');
+  static String get _ongoingChannelDesc => AppLocale.instance.tr(
+        'يعرض الصلاة القادمة والعد التنازلي بشكل ثابت في شريط الإشعارات',
+        'Displays a persistent next prayer countdown in the notification bar',
+      );
 
   static const String _fastingChannelId = 'adhkar_fasting_reminders';
-  static const String _fastingChannelName = 'تذكير صيام التطوع والأيام البيض';
-  static const String _fastingChannelDesc = 'تنبيهات تذكيرية لصيام الإثنين والخميس والأيام البيض (١٣، ١٤، ١٥ هجري)';
+  static String get _fastingChannelName =>
+      AppLocale.instance.tr('تذكير صيام التطوع والأيام البيض', 'Sunnah Fasting & White Days Reminders');
+  static String get _fastingChannelDesc => AppLocale.instance.tr(
+        'تنبيهات تذكيرية لصيام الإثنين والخميس والأيام البيض (١٣، ١٤، ١٥ هجري)',
+        'Reminders for Monday, Thursday, and White Days (13, 14, 15 Hijri) fasting',
+      );
 
   static const String _adhkarChannelId = 'adhkar_morning_evening_reminders';
-  static const String _adhkarChannelName = 'تذكير أذكار الصباح والمساء';
-  static const String _adhkarChannelDesc = 'تنبيهات تلقائية قبل الشروق والمغرب حسب المدة المحددة';
+  static String get _adhkarChannelName =>
+      AppLocale.instance.tr('تذكير أذكار الصباح والمساء', 'Morning & Evening Adhkar Reminders');
+  static String get _adhkarChannelDesc => AppLocale.instance.tr(
+        'تنبيهات تلقائية قبل الشروق والمغرب حسب المدة المحددة',
+        'Automatic reminders before sunrise and sunset',
+      );
 
   static const String _prayerAzanChannelId = 'adhkar_prayer_azan_v1';
   static const String _prayerTakbeerChannelId = 'adhkar_prayer_takbeer_v1';
   static const String _prayerDefaultChannelId = 'adhkar_prayer_default_v1';
   static const String _prayerSilentChannelId = 'adhkar_prayer_silent_v1';
-  static const String _prayerChannelName = 'مواقيت الصلاة والأذان';
-  static const String _prayerChannelDesc = 'تنبيهات الصلوات الخمس والشروق بصوت الأذان أو الإشعارات';
+  static String get _prayerChannelName =>
+      AppLocale.instance.tr('مواقيت الصلاة والأذان', 'Prayer Times & Azan');
+  static String get _prayerChannelDesc => AppLocale.instance.tr(
+        'تنبيهات الصلوات الخمس والشروق بصوت الأذان أو الإشعارات',
+        'Notifications for the five daily prayers and sunrise',
+      );
 
   Future<void> init() async {
     if (_initialized) return;
@@ -119,6 +135,9 @@ class NotificationService {
 
     _initialized = true;
     fixedPrayerNotifNotifier.value = await isFixedPrayerNotifEnabled();
+    AppLocale.instance.addListener(() {
+      scheduleAllReminders();
+    });
     await scheduleAllReminders();
   }
 
@@ -481,11 +500,14 @@ class NotificationService {
               !entry.time.isAfter(now) &&
               now.difference(entry.time) < const Duration(minutes: 10);
           if (entry.time.isAfter(now) || inPostAzanWindow) {
-            final label = entry.isFardPrayer ? 'صلاة ${entry.nameAr}' : entry.nameAr;
+            final labelAr = entry.isFardPrayer ? 'صلاة ${entry.nameAr}' : entry.nameAr;
+            final labelEn = entry.isFardPrayer ? '${entry.nameEn} Prayer' : entry.nameEn;
             upcoming.add({
               'key': entry.key,
-              'title': label,
-              'body': _fmtTime12(entry.time),
+              'title': AppLocale.instance.isAr ? labelAr : labelEn,
+              'titleEn': labelEn,
+              'body': AppLocale.instance.isAr ? _fmtTime12(entry.time) : _fmtTime12En(entry.time),
+              'bodyEn': _fmtTime12En(entry.time),
               'timeMs': entry.time.millisecondsSinceEpoch,
             });
           }
@@ -608,12 +630,15 @@ class NotificationService {
                   : soundMode;
           final String effectiveMode =
               (entry.isFardPrayer && overlayActive) ? 'silent' : rawMode;
+          final isAr = AppLocale.instance.isAr;
           final title = entry.isFardPrayer
-              ? 'حان الآن موعد صلاة ${entry.nameAr}'
-              : 'حان الآن وقت الشروق (${city.nameAr})';
+              ? (isAr ? 'حان الآن موعد صلاة ${entry.nameAr}' : 'Time for ${entry.nameEn} Prayer')
+              : (isAr ? 'حان الآن وقت الشروق (${city.nameAr})' : 'Sunrise Time (${city.nameEn})');
           final body = entry.isFardPrayer
-              ? 'حيّ على الصلاة، حيّ على الفلاح • $time12'
-              : 'انتهى وقت الفجر وأشرقت الشمس';
+              ? (isAr
+                  ? 'حيّ على الصلاة، حيّ على الفلاح • $time12'
+                  : 'Come to prayer, come to success • $time12En')
+              : (isAr ? 'انتهى وقت الفجر وأشرقت الشمس' : 'Fajr time has ended and the sun has risen');
 
           await _scheduleOne(
             id: prayerNotifId++,
@@ -658,7 +683,7 @@ class NotificationService {
             await _scheduleOne(
               id: adhkarNotifId++,
               scheduledLocal: morningTarget,
-              title: 'أذكار الصباح',
+              title: AppLocale.instance.tr('أذكار الصباح', 'Morning Adhkar'),
               body: null,
               channelId: _adhkarChannelId,
               channelName: _adhkarChannelName,
@@ -671,7 +696,7 @@ class NotificationService {
             await _scheduleOne(
               id: adhkarNotifId++,
               scheduledLocal: eveningTarget,
-              title: 'أذكار المساء',
+              title: AppLocale.instance.tr('أذكار المساء', 'Evening Adhkar'),
               body: null,
               channelId: _adhkarChannelId,
               channelName: _adhkarChannelName,
@@ -694,11 +719,16 @@ class NotificationService {
           final bool matchBeed = ayyamOn && hijri.isRecommendedAyyamBeed;
           if (!matchMonThu && !matchBeed) continue;
 
+          final isAr = AppLocale.instance.isAr;
           final List<String> tags = [];
-          if (hijri.isMonday) tags.add('الإثنين');
-          if (hijri.isThursday) tags.add('الخميس');
-          if (hijri.isAyyamAlBeed) tags.add('الأيام البيض (${hijri.day} ${hijri.monthName})');
-          final reasonStr = tags.join(' و');
+          if (hijri.isMonday) tags.add(isAr ? 'الإثنين' : 'Monday');
+          if (hijri.isThursday) tags.add(isAr ? 'الخميس' : 'Thursday');
+          if (hijri.isAyyamAlBeed) {
+            tags.add(isAr
+                ? 'الأيام البيض (${hijri.day} ${hijri.monthName})'
+                : 'White Days (${hijri.day} ${hijri.monthNameEn})');
+          }
+          final reasonStr = tags.join(isAr ? ' و' : ' & ');
 
           final eveLocal = DateTime(
             targetDay.year,
@@ -712,8 +742,10 @@ class NotificationService {
             await _scheduleOne(
               id: fastingNotifId++,
               scheduledLocal: eveLocal,
-              title: 'تذكير بصيام غداً: $reasonStr',
-              body: 'لا تنسَ تبييت نية الصيام والاستعداد للسحور.',
+              title: isAr ? 'تذكير بصيام غداً: $reasonStr' : 'Tomorrow Sunnah Fast: $reasonStr',
+              body: isAr
+                  ? 'لا تنسَ تبييت نية الصيام والاستعداد للسحور.'
+                  : 'Remember to intend fasting and prepare for Suhoor.',
               channelId: _fastingChannelId,
               channelName: _fastingChannelName,
               channelDesc: _fastingChannelDesc,
@@ -725,8 +757,8 @@ class NotificationService {
             await _scheduleOne(
               id: fastingNotifId++,
               scheduledLocal: morningLocal,
-              title: 'اليوم صيام سُنّة: $reasonStr',
-              body: 'تقبل الله صيامك.',
+              title: isAr ? 'اليوم صيام سُنّة: $reasonStr' : 'Today Sunnah Fast: $reasonStr',
+              body: isAr ? 'تقبل الله صيامك.' : 'May Allah accept your fast.',
               channelId: _fastingChannelId,
               channelName: _fastingChannelName,
               channelDesc: _fastingChannelDesc,

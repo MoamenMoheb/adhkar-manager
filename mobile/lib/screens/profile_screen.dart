@@ -53,23 +53,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (context) {
+        final tr = AppLocale.instance.tr;
         return Container(
           padding: const EdgeInsets.all(20),
           height: MediaQuery.of(context).size.height * 0.7,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('اختر صورتك الرمزية (20 شخصية إسلامية)', style: GoogleFonts.ibmPlexSansArabic(fontSize: 16, fontWeight: FontWeight.bold)),
+              Text(tr('اختر صورتك الرمزية (20 شخصية إسلامية)', 'Choose Your Avatar (20 Islamic Avatars)'), style: GoogleFonts.ibmPlexSansArabic(fontSize: 16, fontWeight: FontWeight.bold)),
               const SizedBox(height: 16),
               Expanded(
                 child: DefaultTabController(
                   length: 2,
                   child: Column(
                     children: [
-                      const TabBar(
+                      TabBar(
                         tabs: [
-                          Tab(text: 'صور الرجال (10)'),
-                          Tab(text: 'صور النساء (10)'),
+                          Tab(text: tr('صور الرجال (10)', 'Men (10)')),
+                          Tab(text: tr('صور النساء (10)', 'Women (10)')),
                         ],
                       ),
                       const SizedBox(height: 12),
@@ -173,7 +174,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text('الملف الشخصي', style: GoogleFonts.ibmPlexSansArabic(fontWeight: FontWeight.bold)),
+        title: Text(tr('الملف الشخصي', 'Profile'), style: GoogleFonts.ibmPlexSansArabic(fontWeight: FontWeight.bold)),
         centerTitle: true,
       ),
       body: ListView(
@@ -246,7 +247,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('كود الصداقة الخاص بك', style: TextStyle(color: AppConstants.textSecondary(context), fontSize: 12)),
+                      Text(tr('كود الصداقة الخاص بك', 'Your Friend Code'), style: TextStyle(color: AppConstants.textSecondary(context), fontSize: 12)),
                       Text(profile?.friendCode ?? '', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppConstants.textPrimary(context))),
                     ],
                   ),
@@ -257,7 +258,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       if (code.isNotEmpty) {
                         Clipboard.setData(ClipboardData(text: code));
                       }
-                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم نسخ كود الصداقة بنجاح')));
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text(tr('تم نسخ كود الصداقة بنجاح', 'Friend code copied'))),
+                      );
                     },
                   ),
                 ],
@@ -276,10 +279,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
               final isDark = AppConstants.isDark(context);
 
               final String privacyDesc = currentPrivacy == 'public'
-                  ? 'عام: نقاطك وترتيبك يظهران للجميع في لوحة الصدارة العامة (ضمن نفس الجنس) وللأصدقاء.'
+                  ? tr(
+                      'عام: نقاطك وترتيبك يظهران للجميع في لوحة الصدارة العامة (ضمن نفس الجنس) وللأصدقاء.',
+                      'Public: your points and rank appear on the global leaderboard (same gender) and to friends.',
+                    )
                   : (currentPrivacy == 'friends'
-                      ? 'أصدقائي: نقاطك وترتيبك يظهران لأصدقائك المقبولين فقط ولا يظهران في الترتيب العام.'
-                      : 'خاص: نقاطك وترتيبك مخفيان تماماً عن الجميع ولن يظهرا في أي لوحة صدارة.');
+                      ? tr(
+                          'أصدقائي: نقاطك وترتيبك يظهران لأصدقائك المقبولين فقط ولا يظهران في الترتيب العام.',
+                          'Friends: your points and rank appear only to accepted friends, hidden from the global rank.',
+                        )
+                      : tr(
+                          'خاص: نقاطك وترتيبك مخفيان تماماً عن الجميع ولن يظهرا في أي لوحة صدارة.',
+                          'Private: your points and rank are completely hidden from all leaderboards.',
+                        ));
 
               Widget buildPrivacyOption(String level, String label, IconData icon) {
                 final selected = currentPrivacy == level;
@@ -338,7 +350,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text('خصوصية إنجازك في لوحة المتصدرين:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: primaryTxt)),
+                          Text(tr('خصوصية إنجازك في لوحة المتصدرين:', 'Leaderboard Privacy:'), style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: primaryTxt)),
                           if (_savingPrivacy)
                             const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
                         ],
@@ -346,11 +358,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       const SizedBox(height: 12),
                       Row(
                         children: [
-                          buildPrivacyOption('public', 'عام', Icons.public),
+                          buildPrivacyOption('public', tr('عام', 'Public'), Icons.public),
                           const SizedBox(width: 6),
-                          buildPrivacyOption('friends', 'أصدقائي', Icons.group),
+                          buildPrivacyOption('friends', tr('أصدقائي', 'Friends'), Icons.group),
                           const SizedBox(width: 6),
-                          buildPrivacyOption('private', 'خاص', Icons.lock),
+                          buildPrivacyOption('private', tr('خاص', 'Private'), Icons.lock),
                         ],
                       ),
                       const SizedBox(height: 10),
