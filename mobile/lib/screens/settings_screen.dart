@@ -453,25 +453,30 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
           const SizedBox(height: 16),
 
           // 5. In-App Update Tile
-          ListTile(
-            tileColor: AppConstants.cardSurface(context),
+          Card(
+            margin: EdgeInsets.zero,
+            elevation: 0,
+            clipBehavior: Clip.antiAlias,
+            color: AppConstants.cardSurface(context),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
               side: BorderSide(color: AppConstants.borderColor(context)),
             ),
-            leading: _checkingUpdate
-                ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
-                : Icon(Icons.system_update, color: primaryTxt),
-            title: Text(
-              tr('تحديث التطبيق من الداخل', 'Check for App Updates'),
-              style: TextStyle(fontWeight: FontWeight.bold, color: primaryTxt),
+            child: ListTile(
+              leading: _checkingUpdate
+                  ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
+                  : Icon(Icons.system_update, color: primaryTxt),
+              title: Text(
+                tr('تحديث التطبيق من الداخل', 'Check for App Updates'),
+                style: TextStyle(fontWeight: FontWeight.bold, color: primaryTxt),
+              ),
+              subtitle: Text(
+                '${tr("الإصدار الحالي:", "Current version:")} v$_appVersion',
+                style: TextStyle(fontSize: 11, color: secondaryTxt),
+              ),
+              trailing: Icon(Icons.refresh, size: 18, color: secondaryTxt),
+              onTap: _checkUpdateManual,
             ),
-            subtitle: Text(
-              '${tr("الإصدار الحالي:", "Current version:")} v$_appVersion',
-              style: TextStyle(fontSize: 11, color: secondaryTxt),
-            ),
-            trailing: Icon(Icons.refresh, size: 18, color: secondaryTxt),
-            onTap: _checkUpdateManual,
           ),
         ],
       ),

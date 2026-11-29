@@ -408,47 +408,62 @@ class _ProfileScreenState extends State<ProfileScreen> {
           const SizedBox(height: 16),
 
           // Friends & Requests Shortcut
-          ListTile(
-            tileColor: AppConstants.cardSurface(context),
+          Card(
+            margin: EdgeInsets.zero,
+            elevation: 0,
+            clipBehavior: Clip.antiAlias,
+            color: AppConstants.cardSurface(context),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
               side: BorderSide(color: AppConstants.borderColor(context)),
             ),
-            leading: Icon(Icons.group_add, color: AppConstants.textPrimary(context)),
-            title: Text(AppLocale.instance.tr('الأصدقاء وطلبات الصداقة', 'Friends & Requests'), style: TextStyle(fontWeight: FontWeight.bold, color: AppConstants.textPrimary(context))),
-            subtitle: Text(AppLocale.instance.tr('إضافة صديق، قبول أو رفض الطلبات، وإزالة الأصدقاء', 'Add friends, accept or manage requests'), style: TextStyle(fontSize: 11, color: AppConstants.textSecondary(context))),
-            trailing: Icon(Icons.arrow_forward_ios, size: 16, color: AppConstants.textSecondary(context)),
-            onTap: () {
-              Navigator.push(context, MaterialPageRoute(builder: (_) => const FriendsScreen()));
-            },
+            child: ListTile(
+              leading: Icon(Icons.group_add, color: AppConstants.textPrimary(context)),
+              title: Text(AppLocale.instance.tr('الأصدقاء وطلبات الصداقة', 'Friends & Requests'), style: TextStyle(fontWeight: FontWeight.bold, color: AppConstants.textPrimary(context))),
+              subtitle: Text(AppLocale.instance.tr('إضافة صديق، قبول أو رفض الطلبات، وإزالة الأصدقاء', 'Add friends, accept or manage requests'), style: TextStyle(fontSize: 11, color: AppConstants.textSecondary(context))),
+              trailing: Icon(Icons.arrow_forward_ios, size: 16, color: AppConstants.textSecondary(context)),
+              onTap: () {
+                Navigator.push(context, MaterialPageRoute(builder: (_) => const FriendsScreen()));
+              },
+            ),
           ),
           const SizedBox(height: 16),
 
           // Admin Dashboard Button (Only if user is Admin)
           if (profile?.isAdmin == true) ...[
-            ListTile(
-              tileColor: Colors.amber.withOpacity(0.1),
+            Card(
+              margin: EdgeInsets.zero,
+              elevation: 0,
+              clipBehavior: Clip.antiAlias,
+              color: Colors.amber.withOpacity(0.1),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-              leading: const Icon(Icons.admin_panel_settings, color: Colors.amber),
-              title: Text(AppLocale.instance.tr('لوحة تحكم المسؤول (إدارة الأذكار)', 'Admin Dashboard'), style: const TextStyle(fontWeight: FontWeight.bold)),
-              trailing: const Icon(Icons.arrow_forward_ios, size: 16),
-              onTap: () {
-                Navigator.push(context, MaterialPageRoute(builder: (_) => const AdminDashboardScreen()));
-              },
+              child: ListTile(
+                leading: const Icon(Icons.admin_panel_settings, color: Colors.amber),
+                title: Text(AppLocale.instance.tr('لوحة تحكم المسؤول (إدارة الأذكار)', 'Admin Dashboard'), style: const TextStyle(fontWeight: FontWeight.bold)),
+                trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+                onTap: () {
+                  Navigator.push(context, MaterialPageRoute(builder: (_) => const AdminDashboardScreen()));
+                },
+              ),
             ),
             const SizedBox(height: 16),
           ],
 
           // Sign Out
-          ListTile(
-            tileColor: Colors.red.withOpacity(0.08),
+          Card(
+            margin: EdgeInsets.zero,
+            elevation: 0,
+            clipBehavior: Clip.antiAlias,
+            color: Colors.red.withOpacity(0.08),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-            leading: const Icon(Icons.logout, color: Colors.red),
-            title: Text(AppLocale.instance.tr('تسجيل الخروج', 'Sign Out'), style: const TextStyle(color: Colors.red, fontWeight: FontWeight.bold)),
-            onTap: () async {
-              await _service.signOut();
-              setState(() {});
-            },
+            child: ListTile(
+              leading: const Icon(Icons.logout, color: Colors.red),
+              title: Text(AppLocale.instance.tr('تسجيل الخروج', 'Sign Out'), style: const TextStyle(color: Colors.red, fontWeight: FontWeight.bold)),
+              onTap: () async {
+                await _service.signOut();
+                setState(() {});
+              },
+            ),
           ),
         ],
       ),
