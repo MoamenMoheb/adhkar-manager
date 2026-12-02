@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../core/constants/constants.dart';
 import '../core/utils/app_locale.dart';
 import '../services/app_update_service.dart';
+import '../services/notification_service.dart';
 import '../services/supabase_service.dart';
 import 'azan_settings_screen.dart';
 import 'notification_settings_screen.dart';
@@ -29,6 +30,9 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
   bool _locationGranted = false;
   bool _overlayGranted = false;
   bool _exactAlarmGranted = true;
+  bool _batteryUnrestricted = true;
+  bool _isXiaomi = false;
+  bool _miuiPopupOk = true;
 
   @override
   void initState() {
@@ -64,12 +68,25 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
     try {
       final res = await _permChannel.invokeMapMethod<String, dynamic>('getPermissionsStatus');
       if (!mounted || res == null) return;
+      final newOverlay = (res['overlay'] as bool?) ?? false;
+      final newExact = (res['exactAlarms'] as bool?) ?? true;
+      final overlayNewlyGranted = newOverlay && !_overlayGranted;
+      final exactNewlyGranted = newExact && !_exactAlarmGranted;
       setState(() {
         _notifGranted = (res['notifications'] as bool?) ?? true;
         _locationGranted = (res['location'] as bool?) ?? false;
-        _overlayGranted = (res['overlay'] as bool?) ?? false;
-        _exactAlarmGranted = (res['exactAlarms'] as bool?) ?? true;
+        _overlayGranted = newOverlay;
+        _exactAlarmGranted = newExact;
+        _batteryUnrestricted = (res['batteryUnrestricted'] as bool?) ?? true;
+        _isXiaomi = (res['isXiaomi'] as bool?) ?? false;
+        _miuiPopupOk = ((res['miuiLockScreen'] as bool?) ?? true) &&
+            ((res['miuiBgPopup'] as bool?) ?? true);
       });
+      if (overlayNewlyGranted) {
+        await NotificationService.instance.setAzanOverlayEnabled(true, userInitiated: false);
+      } else if (exactNewlyGranted) {
+        await NotificationService.instance.scheduleAllReminders();
+      }
     } catch (_) {}
   }
 
@@ -84,6 +101,10 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
         await _permChannel.invokeMethod('openOverlaySettings');
       } else if (key == 'exactAlarms') {
         await _permChannel.invokeMethod('openExactAlarmSettings');
+      } else if (key == 'battery') {
+        await _permChannel.invokeMethod('requestIgnoreBatteryOptimizations');
+      } else if (key == 'miuiPopup') {
+        await _permChannel.invokeMethod('openMiuiPermissionEditor');
       }
       await Future<void>.delayed(const Duration(milliseconds: 400));
       await _refreshPermissions();
@@ -445,6 +466,31 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
                     primaryTxt: primaryTxt,
                     secondaryTxt: secondaryTxt,
                   ),
+                  _buildPermissionRow(
+                    icon: Icons.battery_charging_full_outlined,
+                    title: tr('تشغيل في الخلفية بدون قيود البطارية', 'Unrestricted Battery Usage'),
+                    subtitle: _batteryUnrestricted
+                        ? tr('مفعّلة • يضمن عمل الأذان والشاشة دائماً', 'Enabled • Keeps Azan & overlay reliable')
+                        : tr('مقيدة • اضغط لاستثناء التطبيق من موفّر البطارية', 'Restricted • Tap to exempt from battery saver'),
+                    granted: _batteryUnrestricted,
+                    permKey: 'battery',
+                    accentEmerald: accentEmerald,
+                    primaryTxt: primaryTxt,
+                    secondaryTxt: secondaryTxt,
+                  ),
+                  if (_isXiaomi)
+                    _buildPermissionRow(
+                      icon: Icons.phonelink_lock_outlined,
+                      title: tr('العرض على القفل والنوافذ بالخلفية (شاومي)', 'Lock Screen & Background Pop-ups (Xiaomi)'),
+                      subtitle: _miuiPopupOk
+                          ? tr('مفعّلة • تظهر شاشة الأذان على شاشة القفل', 'Enabled • Azan screen appears on lock screen')
+                          : tr('معطلة • فعّل "العرض على شاشة القفل" و"النوافذ المنبثقة"', 'Disabled • Enable Show on Lock Screen & Pop-up'),
+                      granted: _miuiPopupOk,
+                      permKey: 'miuiPopup',
+                      accentEmerald: accentEmerald,
+                      primaryTxt: primaryTxt,
+                      secondaryTxt: secondaryTxt,
+                    ),
                 ],
               ),
             ),

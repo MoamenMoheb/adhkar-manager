@@ -10,6 +10,7 @@ import android.media.MediaPlayer
 import android.media.RingtoneManager
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -21,6 +22,10 @@ import android.widget.TextView
 
 class AzanOverlayActivity : Activity() {
     companion object {
+        @Volatile
+        var isActivityVisible: Boolean = false
+            private set
+
         fun buildLaunchIntent(
             context: Context,
             prayerName: String,
@@ -70,9 +75,33 @@ class AzanOverlayActivity : Activity() {
             )
         }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
 
         setContentView(R.layout.activity_azan_overlay)
         bindAndPlay(intent)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        isActivityVisible = true
+    }
+
+    override fun onResume() {
+        super.onResume()
+        isActivityVisible = true
+        if (fromService) {
+            AzanOverlayService.hideWindowOverlayFromActivity()
+        }
+    }
+
+    override fun onStop() {
+        isActivityVisible = false
+        super.onStop()
     }
 
     override fun onNewIntent(intent: Intent?) {
@@ -225,6 +254,7 @@ class AzanOverlayActivity : Activity() {
     private fun startAzanSound(soundKey: String) {
         try {
             val player = MediaPlayer()
+            player.setWakeMode(applicationContext, PowerManager.PARTIAL_WAKE_LOCK)
             player.setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_ALARM)
@@ -252,6 +282,11 @@ class AzanOverlayActivity : Activity() {
                 mp.release()
                 if (mediaPlayer === mp) mediaPlayer = null
                 stopVibration()
+            }
+            player.setOnErrorListener { mp, _, _ ->
+                mp.release()
+                if (mediaPlayer === mp) mediaPlayer = null
+                true
             }
             player.prepare()
             player.start()

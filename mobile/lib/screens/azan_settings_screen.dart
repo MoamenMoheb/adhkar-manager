@@ -21,6 +21,10 @@ class _AzanSettingsScreenState extends State<AzanSettingsScreen> with WidgetsBin
   bool _overlayEnabled = false;
   bool _hasOverlayPerm = false;
   bool _hasFullScreenPerm = true;
+  bool _isXiaomi = false;
+  bool _miuiLockScreen = true;
+  bool _miuiBgPopup = true;
+  bool _batteryUnrestricted = true;
   bool _vibrate = false;
   String _wallpaperKey = 'wall_makkah';
   String _soundMode = 'azan';
@@ -48,29 +52,47 @@ class _AzanSettingsScreenState extends State<AzanSettingsScreen> with WidgetsBin
   }
 
   Future<void> _refreshPermissionOnResume() async {
-    final hasPerm = await _notif.canDrawOverlays();
-    final hasFsPerm = await _notif.canUseFullScreenIntent();
+    final diag = await _notif.getAzanDiagnostics();
+    final hasPerm = diag['canDrawOverlays'] ?? false;
+    final hasFsPerm = diag['canUseFullScreenIntent'] ?? true;
+    final isXiaomi = diag['isXiaomi'] ?? false;
+    final miuiLock = diag['canShowOnLockScreen'] ?? true;
+    final miuiBg = diag['canStartActivityFromBackground'] ?? true;
+    final batteryOk = diag['isIgnoringBatteryOptimizations'] ?? true;
     if (!mounted) return;
     if (hasPerm && !_hasOverlayPerm) {
-      await _notif.setAzanOverlayEnabled(true);
+      await _notif.setAzanOverlayEnabled(true, userInitiated: false);
       if (!mounted) return;
       setState(() {
         _hasOverlayPerm = true;
         _hasFullScreenPerm = hasFsPerm;
+        _isXiaomi = isXiaomi;
+        _miuiLockScreen = miuiLock;
+        _miuiBgPopup = miuiBg;
+        _batteryUnrestricted = batteryOk;
         _overlayEnabled = true;
       });
     } else {
       setState(() {
         _hasOverlayPerm = hasPerm;
         _hasFullScreenPerm = hasFsPerm;
+        _isXiaomi = isXiaomi;
+        _miuiLockScreen = miuiLock;
+        _miuiBgPopup = miuiBg;
+        _batteryUnrestricted = batteryOk;
       });
     }
   }
 
   Future<void> _loadState() async {
     final overlayEnabled = await _notif.isAzanOverlayEnabled();
-    final hasPerm = await _notif.canDrawOverlays();
-    final hasFsPerm = await _notif.canUseFullScreenIntent();
+    final diag = await _notif.getAzanDiagnostics();
+    final hasPerm = diag['canDrawOverlays'] ?? false;
+    final hasFsPerm = diag['canUseFullScreenIntent'] ?? true;
+    final isXiaomi = diag['isXiaomi'] ?? false;
+    final miuiLock = diag['canShowOnLockScreen'] ?? true;
+    final miuiBg = diag['canStartActivityFromBackground'] ?? true;
+    final batteryOk = diag['isIgnoringBatteryOptimizations'] ?? true;
     final vibrate = await _notif.isAzanOverlayVibrate();
     final wallpaper = await _notif.getAzanWallpaperKey();
     final sound = await _notif.getPrayerSoundMode();
@@ -82,6 +104,10 @@ class _AzanSettingsScreenState extends State<AzanSettingsScreen> with WidgetsBin
       _overlayEnabled = overlayEnabled;
       _hasOverlayPerm = hasPerm;
       _hasFullScreenPerm = hasFsPerm;
+      _isXiaomi = isXiaomi;
+      _miuiLockScreen = miuiLock;
+      _miuiBgPopup = miuiBg;
+      _batteryUnrestricted = batteryOk;
       _vibrate = vibrate;
       _wallpaperKey = wallpaper;
       _soundMode = sound;
@@ -207,6 +233,48 @@ class _AzanSettingsScreenState extends State<AzanSettingsScreen> with WidgetsBin
                                     ),
                                   ),
                                   onPressed: () => _notif.requestFullScreenIntentPermission(),
+                                ),
+                              ),
+                            ],
+                            if (_isXiaomi && (!_miuiLockScreen || !_miuiBgPopup)) ...[
+                              const SizedBox(height: 8),
+                              SizedBox(
+                                width: double.infinity,
+                                child: OutlinedButton.icon(
+                                  icon: Icon(Icons.phonelink_lock, size: 16, color: Colors.orange.shade700),
+                                  label: Text(
+                                    tr(
+                                      'تفعيل العرض على القفل والنوافذ المنبثقة (شاومي)',
+                                      'Allow Lock Screen & Background Pop-ups (Xiaomi)',
+                                    ),
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.bold,
+                                      color: Colors.orange.shade700,
+                                    ),
+                                  ),
+                                  onPressed: () => _notif.openMiuiPermissionEditor(),
+                                ),
+                              ),
+                            ],
+                            if (!_batteryUnrestricted) ...[
+                              const SizedBox(height: 8),
+                              SizedBox(
+                                width: double.infinity,
+                                child: OutlinedButton.icon(
+                                  icon: Icon(Icons.battery_saver, size: 16, color: accentEmerald),
+                                  label: Text(
+                                    tr(
+                                      'استثناء التطبيق من موفّر البطارية لضمان الأذان',
+                                      'Allow Unrestricted Battery for Reliable Azan',
+                                    ),
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.bold,
+                                      color: accentEmerald,
+                                    ),
+                                  ),
+                                  onPressed: () => _notif.requestIgnoreBatteryOptimizations(),
                                 ),
                               ),
                             ],

@@ -1,17 +1,16 @@
 package com.moamenmoheb.adhkar_sanctuary
 
 import android.app.KeyguardManager
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
-import android.graphics.Color
 import android.graphics.PixelFormat
 import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.RingtoneManager
 import android.os.Build
@@ -45,6 +44,9 @@ class AzanOverlayService : Service() {
         var isServiceRunning: Boolean = false
             private set
 
+        @Volatile
+        private var activeInstance: AzanOverlayService? = null
+
         private val stateListeners = mutableSetOf<(Boolean) -> Unit>()
 
         fun addMuteListener(listener: (Boolean) -> Unit) {
@@ -53,6 +55,13 @@ class AzanOverlayService : Service() {
 
         fun removeMuteListener(listener: (Boolean) -> Unit) {
             stateListeners.remove(listener)
+        }
+
+        fun hideWindowOverlayFromActivity() {
+            val svc = activeInstance ?: return
+            svc.mainHandler.post {
+                svc.removeOverlayView()
+            }
         }
 
         private fun notifyMuteListeners(muted: Boolean) {
@@ -70,6 +79,9 @@ class AzanOverlayService : Service() {
     private var windowManager: WindowManager? = null
     private var overlayView: View? = null
     private var screenWakeLock: PowerManager.WakeLock? = null
+    private var audioWakeLock: PowerManager.WakeLock? = null
+    private var audioFocusRequest: AudioFocusRequest? = null
+    private var userPresentReceiver: BroadcastReceiver? = null
     private val mainHandler = Handler(Looper.getMainLooper())
     private val autoStopRunnable = Runnable { stopSelfCleanly() }
 
@@ -95,7 +107,10 @@ class AzanOverlayService : Service() {
             }
         }
 
+        activeInstance = this
         isServiceRunning = true
+        unregisterUnlockReceiver()
+
         val isAr = AzanOverlayHelper.isArabic(this)
         val prayerName = intent?.getStringExtra("prayerName")
             ?: if (isAr) "صلاة الفجر" else "Fajr Prayer"
@@ -104,6 +119,8 @@ class AzanOverlayService : Service() {
         val wallpaperKey = intent?.getStringExtra("wallpaperKey") ?: AzanOverlayHelper.getWallpaperKey(this)
         val soundKey = intent?.getStringExtra("soundKey") ?: AzanOverlayHelper.getSoundKey(this)
         val vibrate = intent?.getBooleanExtra("vibrate", AzanOverlayHelper.isVibrate(this)) ?: false
+        val showOverlay = intent?.getBooleanExtra("showOverlay", AzanOverlayHelper.isEnabled(this))
+            ?: AzanOverlayHelper.isEnabled(this)
 
         // Always start foreground immediately so Android 8-15 does not kill the service.
         val activityIntent = AzanOverlayActivity.buildLaunchIntent(
@@ -117,16 +134,28 @@ class AzanOverlayService : Service() {
             isPreview = false,
             fromService = true
         )
-        val notif = buildNotification(prayerName, prayerTime, activityIntent, isAr)
+        val notif = AzanOverlayHelper.buildAzanNotification(
+            context = this,
+            prayerName = prayerName,
+            prayerTime = prayerTime,
+            activityIntent = activityIntent,
+            isAr = isAr,
+            withFullScreenIntent = showOverlay,
+            ongoing = true
+        )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(
                 AzanOverlayHelper.FULLSCREEN_NOTIF_ID,
                 notif,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK or
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
             )
         } else {
             startForeground(AzanOverlayHelper.FULLSCREEN_NOTIF_ID, notif)
         }
+
+        val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+        acquireAudioWakeLock(pm)
 
         stopAudioAndVibration()
         isServiceMuted = soundKey == "silent"
@@ -143,7 +172,11 @@ class AzanOverlayService : Service() {
         // Safety ceiling so audio/overlay never stays orphaned indefinitely if MediaPlayer has no callback.
         mainHandler.postDelayed(autoStopRunnable, 6 * 60 * 1000L)
 
-        val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+        if (!showOverlay) {
+            removeOverlayView()
+            return START_NOT_STICKY
+        }
+
         val km = getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
         val isScreenInteractive = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT_WATCH) {
             pm.isInteractive
@@ -161,9 +194,17 @@ class AzanOverlayService : Service() {
                 startActivity(activityIntent)
             } catch (_: Exception) {
             }
+            // If MIUI or Android 14+ blocks activity launch on lockscreen, show WindowManager overlay as soon as user unlocks.
+            registerUnlockOverlayReceiver(prayerName, prayerTime, cityName, wallpaperKey, isAr)
         } else {
             if (AzanOverlayHelper.canDrawOverlays(this)) {
-                showWindowOverlay(prayerName, prayerTime, cityName, wallpaperKey, isAr)
+                val shown = showWindowOverlay(prayerName, prayerTime, cityName, wallpaperKey, isAr)
+                if (!shown) {
+                    try {
+                        startActivity(activityIntent)
+                    } catch (_: Exception) {
+                    }
+                }
             } else {
                 try {
                     startActivity(activityIntent)
@@ -173,6 +214,64 @@ class AzanOverlayService : Service() {
         }
 
         return START_NOT_STICKY
+    }
+
+    private fun registerUnlockOverlayReceiver(
+        prayerName: String,
+        prayerTime: String,
+        cityName: String,
+        wallpaperKey: String,
+        isAr: Boolean
+    ) {
+        unregisterUnlockReceiver()
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                if (intent?.action != Intent.ACTION_USER_PRESENT) return
+                unregisterUnlockReceiver()
+                if (!isServiceRunning || AzanOverlayActivity.isActivityVisible) return
+                if (AzanOverlayHelper.canDrawOverlays(this@AzanOverlayService)) {
+                    showWindowOverlay(prayerName, prayerTime, cityName, wallpaperKey, isAr)
+                }
+            }
+        }
+        userPresentReceiver = receiver
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(receiver, IntentFilter(Intent.ACTION_USER_PRESENT), Context.RECEIVER_EXPORTED)
+            } else {
+                registerReceiver(receiver, IntentFilter(Intent.ACTION_USER_PRESENT))
+            }
+        } catch (_: Exception) {
+            userPresentReceiver = null
+        }
+    }
+
+    private fun unregisterUnlockReceiver() {
+        val r = userPresentReceiver ?: return
+        userPresentReceiver = null
+        try {
+            unregisterReceiver(r)
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun acquireAudioWakeLock(pm: PowerManager) {
+        try {
+            audioWakeLock?.let { if (it.isHeld) it.release() }
+            val wl = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "adhkar_sanctuary:azan_audio")
+            wl.setReferenceCounted(false)
+            wl.acquire(6 * 60 * 1000L)
+            audioWakeLock = wl
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun releaseAudioWakeLock() {
+        try {
+            audioWakeLock?.let { if (it.isHeld) it.release() }
+        } catch (_: Exception) {
+        }
+        audioWakeLock = null
     }
 
     @Suppress("DEPRECATION")
@@ -200,96 +299,13 @@ class AzanOverlayService : Service() {
         screenWakeLock = null
     }
 
-    private fun buildNotification(
-        prayerName: String,
-        prayerTime: String,
-        activityIntent: Intent,
-        isAr: Boolean
-    ): Notification {
-        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val existing = nm.getNotificationChannel(AzanOverlayHelper.FULLSCREEN_CHANNEL_ID)
-            if (existing == null) {
-                val ch = NotificationChannel(
-                    AzanOverlayHelper.FULLSCREEN_CHANNEL_ID,
-                    if (isAr) "شاشة الأذان الكاملة" else "Full-Screen Azan",
-                    NotificationManager.IMPORTANCE_HIGH
-                ).apply {
-                    description = if (isAr) {
-                        "تفتح شاشة الأذان الإسلامية عند دخول وقت الصلاة"
-                    } else {
-                        "Shows the full-screen Islamic Azan alert at prayer time"
-                    }
-                    setSound(null, null)
-                    enableVibration(false)
-                    lockscreenVisibility = Notification.VISIBILITY_PUBLIC
-                }
-                nm.createNotificationChannel(ch)
-            }
-        }
-
-        val piFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        } else {
-            PendingIntent.FLAG_UPDATE_CURRENT
-        }
-
-        val fsPi = PendingIntent.getActivity(
-            this,
-            AzanOverlayHelper.FULLSCREEN_NOTIF_ID,
-            activityIntent,
-            piFlags
-        )
-
-        val muteIntent = Intent(this, AzanOverlayService::class.java).apply { action = ACTION_MUTE }
-        val mutePi = PendingIntent.getService(this, 8901, muteIntent, piFlags)
-
-        val qiblaIntent = Intent(this, AzanOverlayService::class.java).apply { action = ACTION_OPEN_QIBLA }
-        val qiblaPi = PendingIntent.getService(this, 8902, qiblaIntent, piFlags)
-
-        val stopIntent = Intent(this, AzanOverlayService::class.java).apply { action = ACTION_STOP }
-        val stopPi = PendingIntent.getService(this, 8903, stopIntent, piFlags)
-
-        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            Notification.Builder(this, AzanOverlayHelper.FULLSCREEN_CHANNEL_ID)
-        } else {
-            @Suppress("DEPRECATION")
-            Notification.Builder(this)
-        }
-
-        val contentText = if (prayerTime.isNotEmpty()) {
-            if (isAr) "$prayerTime • حيّ على الصلاة" else "$prayerTime • Hayya 'ala-s-Salah"
-        } else {
-            if (isAr) "حان الآن موعد الأذان" else "Prayer time has arrived"
-        }
-
-        builder
-            .setSmallIcon(R.drawable.ic_notif_logo)
-            .setContentTitle(prayerName)
-            .setContentText(contentText)
-            .setColor(Color.parseColor("#064E3B"))
-            .setCategory(Notification.CATEGORY_ALARM)
-            .setVisibility(Notification.VISIBILITY_PUBLIC)
-            .setOngoing(true)
-            .setContentIntent(fsPi)
-            .setFullScreenIntent(fsPi, true)
-
-        @Suppress("DEPRECATION")
-        builder
-            .addAction(0, if (isAr) "كتم" else "Mute", mutePi)
-            .addAction(0, if (isAr) "القبلة" else "Qibla", qiblaPi)
-            .addAction(0, if (isAr) "إغلاق" else "Dismiss", stopPi)
-
-        return builder.build()
-    }
-
     private fun showWindowOverlay(
         prayerName: String,
         prayerTime: String,
         cityName: String,
         wallpaperKey: String,
         isAr: Boolean
-    ) {
+    ): Boolean {
         removeOverlayView()
         val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         windowManager = wm
@@ -364,12 +380,18 @@ class AzanOverlayService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.CENTER
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
         }
 
-        try {
+        return try {
             wm.addView(view, layoutParams)
+            true
         } catch (_: Exception) {
             overlayView = null
+            false
         }
     }
 
@@ -403,9 +425,47 @@ class AzanOverlayService : Service() {
         notifyMuteListeners(true)
     }
 
+    private fun requestAlarmAudioFocus() {
+        try {
+            val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+                    .setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_ALARM)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                            .build()
+                    )
+                    .build()
+                audioFocusRequest = req
+                am.requestAudioFocus(req)
+            } else {
+                @Suppress("DEPRECATION")
+                am.requestAudioFocus(null, AudioManager.STREAM_ALARM, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun abandonAlarmAudioFocus() {
+        try {
+            val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                audioFocusRequest?.let { am.abandonAudioFocusRequest(it) }
+                audioFocusRequest = null
+            } else {
+                @Suppress("DEPRECATION")
+                am.abandonAudioFocus(null)
+            }
+        } catch (_: Exception) {
+        }
+    }
+
     private fun startAzanSound(soundKey: String) {
         try {
+            requestAlarmAudioFocus()
             val player = MediaPlayer()
+            player.setWakeMode(applicationContext, PowerManager.PARTIAL_WAKE_LOCK)
             player.setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_ALARM)
@@ -416,11 +476,13 @@ class AzanOverlayService : Service() {
             if (soundKey == "default") {
                 val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
                     ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-                if (uri == null) {
-                    player.release()
-                    return
+                if (uri != null) {
+                    player.setDataSource(this, uri)
+                } else {
+                    val afd = resources.openRawResourceFd(R.raw.takbeer)
+                    player.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+                    afd.close()
                 }
-                player.setDataSource(this, uri)
             } else {
                 val resId = resources.getIdentifier(soundKey, "raw", packageName)
                     .takeIf { it != 0 } ?: R.raw.azan
@@ -433,11 +495,22 @@ class AzanOverlayService : Service() {
                 mp.release()
                 if (mediaPlayer === mp) mediaPlayer = null
                 stopVibration()
+                abandonAlarmAudioFocus()
+                releaseAudioWakeLock()
+            }
+            player.setOnErrorListener { mp, _, _ ->
+                mp.release()
+                if (mediaPlayer === mp) mediaPlayer = null
+                stopVibration()
+                abandonAlarmAudioFocus()
+                releaseAudioWakeLock()
+                true
             }
             player.prepare()
             player.start()
             mediaPlayer = player
         } catch (_: Exception) {
+            abandonAlarmAudioFocus()
         }
     }
 
@@ -480,14 +553,18 @@ class AzanOverlayService : Service() {
         } catch (_: Exception) {
         }
         mediaPlayer = null
+        abandonAlarmAudioFocus()
     }
 
     private fun stopSelfCleanly() {
         mainHandler.removeCallbacks(autoStopRunnable)
+        unregisterUnlockReceiver()
         stopAudioAndVibration()
         removeOverlayView()
         releaseWakeupLock()
+        releaseAudioWakeLock()
         isServiceRunning = false
+        if (activeInstance === this) activeInstance = null
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             stopForeground(STOP_FOREGROUND_REMOVE)
         } else {
@@ -499,10 +576,13 @@ class AzanOverlayService : Service() {
 
     override fun onDestroy() {
         mainHandler.removeCallbacks(autoStopRunnable)
+        unregisterUnlockReceiver()
         stopAudioAndVibration()
         removeOverlayView()
         releaseWakeupLock()
+        releaseAudioWakeLock()
         isServiceRunning = false
+        if (activeInstance === this) activeInstance = null
         super.onDestroy()
     }
 }

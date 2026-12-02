@@ -12,5 +12,8 @@ class PrayerTransitionReceiver : BroadcastReceiver() {
         }
         PrayerStickyHelper.postDirect(context)
         PrayerStickyHelper.startOrRefreshService(context)
+        PrayerStickyHelper.findActiveState(context)?.let { state ->
+            AzanOverlayHelper.triggerFromStickyIfMissed(context, state)
+        }
     }
 }

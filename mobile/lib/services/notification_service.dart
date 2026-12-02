@@ -49,6 +49,7 @@ class NotificationService {
   static const String _prefPrayerMethodKey = 'prayer_method_key';
   static const String _prefHanafiAsr = 'prayer_hanafi_asr';
   static const String _prefAzanOverlayEnabled = 'azan_overlay_enabled';
+  static const String _prefAzanOverlayUserSet = 'azan_overlay_user_set';
   static const String _prefAzanOverlayVibrate = 'azan_overlay_vibrate';
   static const String _prefAzanWallpaperKey = 'azan_wallpaper_key';
 
@@ -226,11 +227,22 @@ class NotificationService {
 
   Future<bool> isAzanOverlayEnabled() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(_prefAzanOverlayEnabled) ?? false;
+    final saved = prefs.getBool(_prefAzanOverlayEnabled);
+    final userSet = prefs.getBool(_prefAzanOverlayUserSet) ?? false;
+    if (!userSet && (saved ?? false) == false) {
+      if (await canDrawOverlays()) {
+        await prefs.setBool(_prefAzanOverlayEnabled, true);
+        return true;
+      }
+    }
+    return saved ?? false;
   }
 
-  Future<void> setAzanOverlayEnabled(bool enabled) async {
+  Future<void> setAzanOverlayEnabled(bool enabled, {bool userInitiated = true}) async {
     final prefs = await SharedPreferences.getInstance();
+    if (userInitiated) {
+      await prefs.setBool(_prefAzanOverlayUserSet, true);
+    }
     await prefs.setBool(_prefAzanOverlayEnabled, enabled);
     await scheduleAllReminders();
   }
@@ -286,6 +298,57 @@ class NotificationService {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
     try {
       await _overlayChannel.invokeMethod('requestFullScreenIntentPermission');
+    } catch (_) {}
+  }
+
+  Future<Map<String, bool>> getAzanDiagnostics() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      return const {
+        'isXiaomi': false,
+        'canDrawOverlays': false,
+        'canUseFullScreenIntent': true,
+        'canScheduleExactAlarms': true,
+        'canShowOnLockScreen': true,
+        'canStartActivityFromBackground': true,
+        'isIgnoringBatteryOptimizations': true,
+      };
+    }
+    try {
+      final res = await _overlayChannel.invokeMapMethod<String, dynamic>('getDiagnostics');
+      if (res != null) {
+        return {
+          'isXiaomi': (res['isXiaomi'] as bool?) ?? false,
+          'canDrawOverlays': (res['canDrawOverlays'] as bool?) ?? false,
+          'canUseFullScreenIntent': (res['canUseFullScreenIntent'] as bool?) ?? true,
+          'canScheduleExactAlarms': (res['canScheduleExactAlarms'] as bool?) ?? true,
+          'canShowOnLockScreen': (res['canShowOnLockScreen'] as bool?) ?? true,
+          'canStartActivityFromBackground': (res['canStartActivityFromBackground'] as bool?) ?? true,
+          'isIgnoringBatteryOptimizations': (res['isIgnoringBatteryOptimizations'] as bool?) ?? true,
+        };
+      }
+    } catch (_) {}
+    return const {
+      'isXiaomi': false,
+      'canDrawOverlays': false,
+      'canUseFullScreenIntent': true,
+      'canScheduleExactAlarms': true,
+      'canShowOnLockScreen': true,
+      'canStartActivityFromBackground': true,
+      'isIgnoringBatteryOptimizations': true,
+    };
+  }
+
+  Future<void> openMiuiPermissionEditor() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      await _overlayChannel.invokeMethod('openMiuiPermissionEditor');
+    } catch (_) {}
+  }
+
+  Future<void> requestIgnoreBatteryOptimizations() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      await _overlayChannel.invokeMethod('requestIgnoreBatteryOptimizations');
     } catch (_) {}
   }
 
@@ -582,8 +645,8 @@ class NotificationService {
       int prayerNotifId = 3000;
 
       final bool overlayEnabled = await isAzanOverlayEnabled();
-      final bool hasOverlayPerm = await canDrawOverlays();
-      final bool overlayActive = overlayEnabled && hasOverlayPerm;
+      final bool azanServiceHandlesFard =
+          overlayEnabled || (soundMode != 'silent' && soundMode != 'default');
       final bool overlayVibrate = await isAzanOverlayVibrate();
       final String wallpaperKey = await getAzanWallpaperKey();
       final List<Map<String, dynamic>> overlaySchedule = [];
@@ -629,7 +692,7 @@ class NotificationService {
                   ? 'takbeer'
                   : soundMode;
           final String effectiveMode =
-              (entry.isFardPrayer && overlayActive) ? 'silent' : rawMode;
+              (entry.isFardPrayer && azanServiceHandlesFard) ? 'silent' : rawMode;
           final isAr = AppLocale.instance.isAr;
           final title = entry.isFardPrayer
               ? (isAr ? 'حان الآن موعد صلاة ${entry.nameAr}' : 'Time for ${entry.nameEn} Prayer')
@@ -651,6 +714,7 @@ class NotificationService {
             androidSound: _prayerSoundForMode(effectiveMode),
             playSound: effectiveMode != 'silent',
             payload: 'prayer:${entry.key}',
+            useExact: true,
           );
         }
       }
@@ -787,6 +851,7 @@ class NotificationService {
     AndroidNotificationSound? androidSound,
     bool playSound = true,
     String? payload,
+    bool useExact = false,
   }) async {
     final utcTarget = scheduledLocal.toUtc();
     final tzDate = tz.TZDateTime.utc(
@@ -820,10 +885,29 @@ class NotificationService {
         tzDate,
         details,
         payload: payload,
-        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        androidScheduleMode: useExact
+            ? AndroidScheduleMode.exactAllowWhileIdle
+            : AndroidScheduleMode.inexactAllowWhileIdle,
         uiLocalNotificationDateInterpretation: UILocalNotificationDateInterpretation.absoluteTime,
       );
     } catch (e) {
+      if (useExact) {
+        try {
+          await _plugin.zonedSchedule(
+            id,
+            title,
+            body,
+            tzDate,
+            details,
+            payload: payload,
+            androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+            uiLocalNotificationDateInterpretation: UILocalNotificationDateInterpretation.absoluteTime,
+          );
+          return;
+        } catch (fallbackErr) {
+          debugPrint('Failed fallback schedule notification #$id: $fallbackErr');
+        }
+      }
       debugPrint('Failed to schedule notification #$id: $e');
     }
   }

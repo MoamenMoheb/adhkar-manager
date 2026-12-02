@@ -3,7 +3,6 @@ package com.moamenmoheb.adhkar_sanctuary
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 
 class AzanOverlayAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
@@ -12,7 +11,12 @@ class AzanOverlayAlarmReceiver : BroadcastReceiver() {
             AzanOverlayHelper.scheduleNextAlarm(context)
         }
 
-        if (!isTest && !AzanOverlayHelper.isEnabled(context)) return
+        if (!isTest && !AzanOverlayHelper.shouldRunAzanService(context)) return
+
+        val prayerTimeMs = intent?.getLongExtra("prayerTimeMs", 0L) ?: 0L
+        if (!isTest && prayerTimeMs > 0L && !AzanOverlayHelper.claimPrayerTrigger(context, prayerTimeMs)) {
+            return
+        }
 
         val isAr = AzanOverlayHelper.isArabic(context)
         val titleAr = intent?.getStringExtra("title")?.takeIf { it.isNotBlank() } ?: "حان الآن موعد الصلاة"
@@ -22,46 +26,13 @@ class AzanOverlayAlarmReceiver : BroadcastReceiver() {
 
         val prayerName = if (isAr) titleAr else titleEn
         val prayerTime = if (isAr) timeAr else timeEn
-        val cityName = AzanOverlayHelper.getCityName(context)
-        val wallpaperKey = AzanOverlayHelper.getWallpaperKey(context)
-        val soundKey = AzanOverlayHelper.getSoundKey(context)
-        val vibrate = AzanOverlayHelper.isVibrate(context)
+        val showOverlay = isTest || AzanOverlayHelper.isEnabled(context)
 
-        val serviceIntent = Intent(context, AzanOverlayService::class.java).apply {
-            action = AzanOverlayService.ACTION_START
-            putExtra("prayerName", prayerName)
-            putExtra("prayerTime", prayerTime)
-            putExtra("cityName", cityName)
-            putExtra("wallpaperKey", wallpaperKey)
-            putExtra("soundKey", soundKey)
-            putExtra("vibrate", vibrate)
-        }
-
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(serviceIntent)
-            } else {
-                context.startService(serviceIntent)
-            }
-        } catch (_: Exception) {
-            // Emergency fallback if OS rejects foreground service launch
-            if (AzanOverlayHelper.canDrawOverlays(context)) {
-                val overlayIntent = AzanOverlayActivity.buildLaunchIntent(
-                    context = context,
-                    prayerName = prayerName,
-                    prayerTime = prayerTime,
-                    cityName = cityName,
-                    wallpaperKey = wallpaperKey,
-                    soundKey = soundKey,
-                    vibrate = vibrate,
-                    isPreview = false,
-                    fromService = false
-                )
-                try {
-                    context.startActivity(overlayIntent)
-                } catch (_: Exception) {
-                }
-            }
-        }
+        AzanOverlayHelper.launchAzanServiceOrFallback(
+            context = context,
+            prayerName = prayerName,
+            prayerTime = prayerTime,
+            showOverlay = showOverlay
+        )
     }
 }

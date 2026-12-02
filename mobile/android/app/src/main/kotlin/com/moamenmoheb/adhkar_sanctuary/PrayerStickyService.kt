@@ -39,6 +39,7 @@ class PrayerStickyService : Service() {
 
         PrayerStickyHelper.scheduleTransitionAlarm(this, state.countdownTargetMs)
         scheduleNextTransition(state.countdownTargetMs)
+        AzanOverlayHelper.triggerFromStickyIfMissed(this, state)
         return START_STICKY
     }
 

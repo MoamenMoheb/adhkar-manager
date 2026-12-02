@@ -2,7 +2,6 @@ package com.moamenmoheb.adhkar_sanctuary
 
 import android.Manifest
 import android.annotation.SuppressLint
-import android.app.AlarmManager
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
@@ -82,6 +81,25 @@ class MainActivity : FlutterActivity() {
             when (call.method) {
                 "canDrawOverlays" -> result.success(AzanOverlayHelper.canDrawOverlays(this))
                 "canUseFullScreenIntent" -> result.success(AzanOverlayHelper.canUseFullScreenIntent(this))
+                "getDiagnostics" -> result.success(
+                    mapOf(
+                        "isXiaomi" to AzanOverlayHelper.isXiaomiDevice(),
+                        "canDrawOverlays" to AzanOverlayHelper.canDrawOverlays(this),
+                        "canUseFullScreenIntent" to AzanOverlayHelper.canUseFullScreenIntent(this),
+                        "canScheduleExactAlarms" to AzanOverlayHelper.canScheduleExactAlarms(this),
+                        "canShowOnLockScreen" to AzanOverlayHelper.canShowOnLockScreen(this),
+                        "canStartActivityFromBackground" to AzanOverlayHelper.canStartActivityFromBackground(this),
+                        "isIgnoringBatteryOptimizations" to AzanOverlayHelper.isIgnoringBatteryOptimizations(this)
+                    )
+                )
+                "openMiuiPermissionEditor" -> {
+                    AzanOverlayHelper.openMiuiPermissionEditor(this)
+                    result.success(true)
+                }
+                "requestIgnoreBatteryOptimizations" -> {
+                    AzanOverlayHelper.requestIgnoreBatteryOptimizations(this)
+                    result.success(true)
+                }
                 "requestOverlayPermission" -> {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
                         try {
@@ -282,19 +300,32 @@ class MainActivity : FlutterActivity() {
                     val notifOk = notifPostOk && nm.areNotificationsEnabled()
                     val locOk = hasLocationPermission()
                     val overlayOk = AzanOverlayHelper.canDrawOverlays(this)
-                    val exactOk = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        (getSystemService(Context.ALARM_SERVICE) as AlarmManager).canScheduleExactAlarms()
-                    } else {
-                        true
-                    }
+                    val exactOk = AzanOverlayHelper.canScheduleExactAlarms(this)
+                    val batteryOk = AzanOverlayHelper.isIgnoringBatteryOptimizations(this)
+                    val fullScreenOk = AzanOverlayHelper.canUseFullScreenIntent(this)
+                    val miuiLockOk = AzanOverlayHelper.canShowOnLockScreen(this)
+                    val miuiBgPopupOk = AzanOverlayHelper.canStartActivityFromBackground(this)
                     result.success(
                         mapOf(
                             "notifications" to notifOk,
                             "location" to locOk,
                             "overlay" to overlayOk,
-                            "exactAlarms" to exactOk
+                            "exactAlarms" to exactOk,
+                            "batteryUnrestricted" to batteryOk,
+                            "fullScreenIntent" to fullScreenOk,
+                            "isXiaomi" to AzanOverlayHelper.isXiaomiDevice(),
+                            "miuiLockScreen" to miuiLockOk,
+                            "miuiBgPopup" to miuiBgPopupOk
                         )
                     )
+                }
+                "requestIgnoreBatteryOptimizations" -> {
+                    AzanOverlayHelper.requestIgnoreBatteryOptimizations(this)
+                    result.success(true)
+                }
+                "openMiuiPermissionEditor" -> {
+                    AzanOverlayHelper.openMiuiPermissionEditor(this)
+                    result.success(true)
                 }
                 "requestNotifications" -> {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
