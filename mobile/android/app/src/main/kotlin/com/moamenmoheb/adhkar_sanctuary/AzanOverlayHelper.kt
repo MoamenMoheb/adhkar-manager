@@ -30,6 +30,7 @@ object AzanOverlayHelper {
     private const val ALARM_REQUEST_CODE = 9201
     private const val ALARM_SHOW_REQUEST_CODE = 9202
     private const val TEST_ALARM_REQUEST_CODE = 9203
+    private const val MIUI_OP_AUTOSTART = 10008
     private const val MIUI_OP_SHOW_WHEN_LOCKED = 10020
     private const val MIUI_OP_BACKGROUND_START_ACTIVITY = 10021
     const val FULLSCREEN_NOTIF_ID = 8899
@@ -86,6 +87,8 @@ object AzanOverlayHelper {
 
     fun canStartActivityFromBackground(context: Context): Boolean =
         checkMiuiOp(context, MIUI_OP_BACKGROUND_START_ACTIVITY)
+
+    fun canAutostart(context: Context): Boolean = checkMiuiOp(context, MIUI_OP_AUTOSTART)
 
     fun isIgnoringBatteryOptimizations(context: Context): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true

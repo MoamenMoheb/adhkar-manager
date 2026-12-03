@@ -58,6 +58,7 @@ class _AzanSettingsScreenState extends State<AzanSettingsScreen> with WidgetsBin
     final isXiaomi = diag['isXiaomi'] ?? false;
     final miuiLock = diag['canShowOnLockScreen'] ?? true;
     final miuiBg = diag['canStartActivityFromBackground'] ?? true;
+    final miuiAuto = diag['canAutostart'] ?? true;
     final batteryOk = diag['isIgnoringBatteryOptimizations'] ?? true;
     if (!mounted) return;
     if (hasPerm && !_hasOverlayPerm) {
@@ -68,7 +69,7 @@ class _AzanSettingsScreenState extends State<AzanSettingsScreen> with WidgetsBin
         _hasFullScreenPerm = hasFsPerm;
         _isXiaomi = isXiaomi;
         _miuiLockScreen = miuiLock;
-        _miuiBgPopup = miuiBg;
+        _miuiBgPopup = miuiBg && miuiAuto;
         _batteryUnrestricted = batteryOk;
         _overlayEnabled = true;
       });
@@ -78,7 +79,7 @@ class _AzanSettingsScreenState extends State<AzanSettingsScreen> with WidgetsBin
         _hasFullScreenPerm = hasFsPerm;
         _isXiaomi = isXiaomi;
         _miuiLockScreen = miuiLock;
-        _miuiBgPopup = miuiBg;
+        _miuiBgPopup = miuiBg && miuiAuto;
         _batteryUnrestricted = batteryOk;
       });
     }
@@ -92,6 +93,7 @@ class _AzanSettingsScreenState extends State<AzanSettingsScreen> with WidgetsBin
     final isXiaomi = diag['isXiaomi'] ?? false;
     final miuiLock = diag['canShowOnLockScreen'] ?? true;
     final miuiBg = diag['canStartActivityFromBackground'] ?? true;
+    final miuiAuto = diag['canAutostart'] ?? true;
     final batteryOk = diag['isIgnoringBatteryOptimizations'] ?? true;
     final vibrate = await _notif.isAzanOverlayVibrate();
     final wallpaper = await _notif.getAzanWallpaperKey();
@@ -106,7 +108,7 @@ class _AzanSettingsScreenState extends State<AzanSettingsScreen> with WidgetsBin
       _hasFullScreenPerm = hasFsPerm;
       _isXiaomi = isXiaomi;
       _miuiLockScreen = miuiLock;
-      _miuiBgPopup = miuiBg;
+      _miuiBgPopup = miuiBg && miuiAuto;
       _batteryUnrestricted = batteryOk;
       _vibrate = vibrate;
       _wallpaperKey = wallpaper;

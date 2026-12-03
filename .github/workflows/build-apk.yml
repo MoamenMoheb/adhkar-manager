@@ -35,8 +35,9 @@ jobs:
       - name: Prepare Android Project
         run: |
           cd mobile
-          # Back up our manifest, kotlin native code, and icons
+          # Back up our manifest, proguard rules, kotlin native code, and icons
           cp android/app/src/main/AndroidManifest.xml /tmp/AndroidManifest.xml
+          cp android/app/proguard-rules.pro /tmp/proguard-rules.pro || true
           mkdir -p /tmp/res_backup /tmp/kotlin_backup
           cp -r android/app/src/main/res/* /tmp/res_backup/ || true
           cp -r android/app/src/main/kotlin/* /tmp/kotlin_backup/ || true
@@ -45,13 +46,14 @@ jobs:
           rm -rf android
           flutter create --platforms android --org com.moamenmoheb --project-name adhkar_sanctuary .
 
-          # Restore our custom AndroidManifest, kotlin files, and icons
+          # Restore our custom AndroidManifest, proguard rules, kotlin files, and icons
           cp /tmp/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
+          [ -f /tmp/proguard-rules.pro ] && cp /tmp/proguard-rules.pro android/app/proguard-rules.pro || true
           cp -r /tmp/res_backup/* android/app/src/main/res/
           mkdir -p android/app/src/main/kotlin
           cp -r /tmp/kotlin_backup/* android/app/src/main/kotlin/ || true
 
-          # Enable coreLibraryDesugaring for flutter_local_notifications
+          # Enable coreLibraryDesugaring and configure ProGuard/R8 rules for flutter_local_notifications
           python3 - <<'EOF'
           import os, re
           kts = "android/app/build.gradle.kts"
@@ -60,6 +62,13 @@ jobs:
               s = open(kts).read()
               if "isCoreLibraryDesugaringEnabled" not in s:
                   s = s.replace("compileOptions {", "compileOptions {\n        isCoreLibraryDesugaringEnabled = true")
+              if "proguard-rules.pro" not in s:
+                  s = re.sub(
+                      r'(getByName\("release"\)\s*\{|(?<!\w)release\s*\{)',
+                      r'\1\n            isMinifyEnabled = false\n            isShrinkResources = false\n            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")',
+                      s,
+                      count=1,
+                  )
               if "desugar_jdk_libs" not in s:
                   s += '\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")\n}\n'
               open(kts, "w").write(s)
@@ -67,6 +76,13 @@ jobs:
               s = open(groovy).read()
               if "coreLibraryDesugaringEnabled" not in s:
                   s = s.replace("compileOptions {", "compileOptions {\n        coreLibraryDesugaringEnabled true")
+              if "proguard-rules.pro" not in s:
+                  s = re.sub(
+                      r'((?<!\w)release\s*\{)',
+                      r"\1\n            minifyEnabled false\n            shrinkResources false\n            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'",
+                      s,
+                      count=1,
+                  )
               if "desugar_jdk_libs" not in s:
                   s += "\ndependencies {\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'\n}\n"
               open(groovy, "w").write(s)

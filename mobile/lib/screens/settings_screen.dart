@@ -30,6 +30,7 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
   bool _locationGranted = false;
   bool _overlayGranted = false;
   bool _exactAlarmGranted = true;
+  bool _fullScreenGranted = true;
   bool _batteryUnrestricted = true;
   bool _isXiaomi = false;
   bool _miuiPopupOk = true;
@@ -77,10 +78,12 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
         _locationGranted = (res['location'] as bool?) ?? false;
         _overlayGranted = newOverlay;
         _exactAlarmGranted = newExact;
+        _fullScreenGranted = (res['fullScreenIntent'] as bool?) ?? true;
         _batteryUnrestricted = (res['batteryUnrestricted'] as bool?) ?? true;
         _isXiaomi = (res['isXiaomi'] as bool?) ?? false;
         _miuiPopupOk = ((res['miuiLockScreen'] as bool?) ?? true) &&
-            ((res['miuiBgPopup'] as bool?) ?? true);
+            ((res['miuiBgPopup'] as bool?) ?? true) &&
+            ((res['miuiAutostart'] as bool?) ?? true);
       });
       if (overlayNewlyGranted) {
         await NotificationService.instance.setAzanOverlayEnabled(true, userInitiated: false);
@@ -101,6 +104,8 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
         await _permChannel.invokeMethod('openOverlaySettings');
       } else if (key == 'exactAlarms') {
         await _permChannel.invokeMethod('openExactAlarmSettings');
+      } else if (key == 'fullScreen') {
+        await _permChannel.invokeMethod('openFullScreenIntentSettings');
       } else if (key == 'battery') {
         await _permChannel.invokeMethod('requestIgnoreBatteryOptimizations');
       } else if (key == 'miuiPopup') {
@@ -462,6 +467,18 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
                         : tr('معطلة • يُنصح بتفعيلها لدقة الأذان', 'Disabled • Recommended for exact Azan'),
                     granted: _exactAlarmGranted,
                     permKey: 'exactAlarms',
+                    accentEmerald: accentEmerald,
+                    primaryTxt: primaryTxt,
+                    secondaryTxt: secondaryTxt,
+                  ),
+                  _buildPermissionRow(
+                    icon: Icons.fullscreen_outlined,
+                    title: tr('ملء الشاشة على القفل (Full-Screen)', 'Lock Screen Full-Screen Alert'),
+                    subtitle: _fullScreenGranted
+                        ? tr('مفعّلة • تفتح شاشة الأذان على القفل', 'Enabled • Opens Azan screen on lock screen')
+                        : tr('معطلة • اضغط للسماح بملء الشاشة على القفل', 'Disabled • Tap to allow full-screen on lock'),
+                    granted: _fullScreenGranted,
+                    permKey: 'fullScreen',
                     accentEmerald: accentEmerald,
                     primaryTxt: primaryTxt,
                     secondaryTxt: secondaryTxt,

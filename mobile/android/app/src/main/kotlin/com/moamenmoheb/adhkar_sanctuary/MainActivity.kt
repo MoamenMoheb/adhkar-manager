@@ -89,6 +89,7 @@ class MainActivity : FlutterActivity() {
                         "canScheduleExactAlarms" to AzanOverlayHelper.canScheduleExactAlarms(this),
                         "canShowOnLockScreen" to AzanOverlayHelper.canShowOnLockScreen(this),
                         "canStartActivityFromBackground" to AzanOverlayHelper.canStartActivityFromBackground(this),
+                        "canAutostart" to AzanOverlayHelper.canAutostart(this),
                         "isIgnoringBatteryOptimizations" to AzanOverlayHelper.isIgnoringBatteryOptimizations(this)
                     )
                 )
@@ -305,6 +306,7 @@ class MainActivity : FlutterActivity() {
                     val fullScreenOk = AzanOverlayHelper.canUseFullScreenIntent(this)
                     val miuiLockOk = AzanOverlayHelper.canShowOnLockScreen(this)
                     val miuiBgPopupOk = AzanOverlayHelper.canStartActivityFromBackground(this)
+                    val miuiAutostartOk = AzanOverlayHelper.canAutostart(this)
                     result.success(
                         mapOf(
                             "notifications" to notifOk,
@@ -315,7 +317,8 @@ class MainActivity : FlutterActivity() {
                             "fullScreenIntent" to fullScreenOk,
                             "isXiaomi" to AzanOverlayHelper.isXiaomiDevice(),
                             "miuiLockScreen" to miuiLockOk,
-                            "miuiBgPopup" to miuiBgPopupOk
+                            "miuiBgPopup" to miuiBgPopupOk,
+                            "miuiAutostart" to miuiAutostartOk
                         )
                     )
                 }
@@ -325,6 +328,23 @@ class MainActivity : FlutterActivity() {
                 }
                 "openMiuiPermissionEditor" -> {
                     AzanOverlayHelper.openMiuiPermissionEditor(this)
+                    result.success(true)
+                }
+                "openFullScreenIntentSettings" -> {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                        try {
+                            startActivity(
+                                Intent(
+                                    Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
+                                    Uri.fromParts("package", packageName, null)
+                                )
+                            )
+                        } catch (_: Exception) {
+                            openAppDetailsIntent()
+                        }
+                    } else {
+                        openNotificationSettingsIntent()
+                    }
                     result.success(true)
                 }
                 "requestNotifications" -> {

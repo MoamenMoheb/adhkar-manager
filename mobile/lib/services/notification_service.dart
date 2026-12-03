@@ -310,6 +310,7 @@ class NotificationService {
         'canScheduleExactAlarms': true,
         'canShowOnLockScreen': true,
         'canStartActivityFromBackground': true,
+        'canAutostart': true,
         'isIgnoringBatteryOptimizations': true,
       };
     }
@@ -323,6 +324,7 @@ class NotificationService {
           'canScheduleExactAlarms': (res['canScheduleExactAlarms'] as bool?) ?? true,
           'canShowOnLockScreen': (res['canShowOnLockScreen'] as bool?) ?? true,
           'canStartActivityFromBackground': (res['canStartActivityFromBackground'] as bool?) ?? true,
+          'canAutostart': (res['canAutostart'] as bool?) ?? true,
           'isIgnoringBatteryOptimizations': (res['isIgnoringBatteryOptimizations'] as bool?) ?? true,
         };
       }
@@ -334,6 +336,7 @@ class NotificationService {
       'canScheduleExactAlarms': true,
       'canShowOnLockScreen': true,
       'canStartActivityFromBackground': true,
+      'canAutostart': true,
       'isIgnoringBatteryOptimizations': true,
     };
   }
@@ -614,11 +617,15 @@ class NotificationService {
     if (!_initialized) return;
 
     try {
-      final pending = await _plugin.pendingNotificationRequests();
-      for (final req in pending) {
-        if (req.id != _ongoingPrayerNotifId) {
-          await _plugin.cancel(req.id);
+      try {
+        final pending = await _plugin.pendingNotificationRequests();
+        for (final req in pending) {
+          if (req.id != _ongoingPrayerNotifId) {
+            await _plugin.cancel(req.id);
+          }
         }
+      } catch (e) {
+        debugPrint('Pending notification clear notice: $e');
       }
 
       final monThuOn = await isMonThuEnabled();
@@ -686,7 +693,40 @@ class NotificationService {
               'timeMs': entry.time.millisecondsSinceEpoch,
             });
           }
+        }
+      }
 
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+        try {
+          await _overlayChannel.invokeMethod('saveAndSchedule', {
+            'enabled': overlayEnabled,
+            'vibrate': overlayVibrate,
+            'wallpaperKey': wallpaperKey,
+            'soundKey': soundMode,
+            'cityName': city.nameAr,
+            'cityNameEn': city.nameEn,
+            'scheduleJson': jsonEncode(overlaySchedule),
+          });
+        } catch (e) {
+          debugPrint('Azan overlay schedule sync notice: $e');
+        }
+      }
+
+      for (int i = 0; i <= 10; i++) {
+        final targetDay = today.add(Duration(days: i));
+        final times = PrayerTimesCalculator.calculate(
+          date: targetDay,
+          city: city,
+          method: method,
+          hanafiAsr: hanafi,
+        );
+
+        for (final entry in times.allEntries) {
+          if (prayerFlags[entry.key] != true) continue;
+          if (!entry.time.isAfter(now)) continue;
+
+          final String time12 = _fmtTime12(entry.time);
+          final String time12En = _fmtTime12En(entry.time);
           final String rawMode =
               entry.key == 'sunrise' && soundMode != 'silent' && soundMode != 'default'
                   ? 'takbeer'
@@ -716,22 +756,6 @@ class NotificationService {
             payload: 'prayer:${entry.key}',
             useExact: true,
           );
-        }
-      }
-
-      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-        try {
-          await _overlayChannel.invokeMethod('saveAndSchedule', {
-            'enabled': overlayEnabled,
-            'vibrate': overlayVibrate,
-            'wallpaperKey': wallpaperKey,
-            'soundKey': soundMode,
-            'cityName': city.nameAr,
-            'cityNameEn': city.nameEn,
-            'scheduleJson': jsonEncode(overlaySchedule),
-          });
-        } catch (e) {
-          debugPrint('Azan overlay schedule sync notice: $e');
         }
       }
 
