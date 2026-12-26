@@ -983,12 +983,43 @@ class _QiblaMapView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isAr = Directionality.of(context) == TextDirection.rtl;
     final userPoint = LatLng(lat, lng);
     const kaabaPoint = LatLng(QiblaCalculator.kaabaLat, QiblaCalculator.kaabaLng);
     final routePoints = QiblaCalculator.greatCirclePathToKaaba(lat, lng, steps: 48)
         .map((p) => LatLng(p[0], p[1]))
         .toList();
     final bounds = LatLngBounds.fromPoints([userPoint, kaabaPoint]);
+
+    final labelColor = isDark ? const Color(0xFFD6E0E8) : const Color(0xFF2B3A42);
+    final labelHalo = isDark ? const Color(0xFF0E141A) : Colors.white;
+
+    Marker mapLabel(double la, double ln, String ar, String en, {bool emphasis = false, double fontSize = 11}) {
+      return Marker(
+        point: LatLng(la, ln),
+        width: 110,
+        height: 24,
+        child: IgnorePointer(
+          child: Center(
+            child: Text(
+              isAr ? ar : en,
+              maxLines: 1,
+              overflow: TextOverflow.visible,
+              style: TextStyle(
+                fontSize: fontSize,
+                fontWeight: emphasis ? FontWeight.w800 : FontWeight.w600,
+                color: emphasis ? accentColor : labelColor.withOpacity(0.85),
+                letterSpacing: isAr ? 0 : 0.3,
+                shadows: [
+                  Shadow(color: labelHalo, blurRadius: 4),
+                  Shadow(color: labelHalo, blurRadius: 2),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
 
     return FlutterMap(
       mapController: controller,
@@ -1004,12 +1035,13 @@ class _QiblaMapView extends StatelessWidget {
         onMapReady: onMapReady,
       ),
       children: [
+        // Label-free basemap tiles so all geographic names are controlled by the app.
         TileLayer(
           urlTemplate: isDark
-              ? 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}'
-              : 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+              ? 'https://a.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}.png'
+              : 'https://a.basemaps.cartocdn.com/light_nolabels/{z}/{x}/{y}.png',
           userAgentPackageName: 'com.moamenmoheb.adhkar_sanctuary',
-          maxNativeZoom: isDark ? 16 : 18,
+          maxNativeZoom: 18,
         ),
         PolylineLayer(
           polylines: [
@@ -1027,6 +1059,16 @@ class _QiblaMapView extends StatelessWidget {
         ),
         MarkerLayer(
           markers: [
+            mapLabel(31.50, 34.80, 'فلسطين', 'Palestine', emphasis: true, fontSize: 12),
+            mapLabel(31.7683, 35.2137, 'القدس الشريف', 'Al-Quds', fontSize: 10),
+            mapLabel(24.4672, 39.6112, 'المدينة المنورة', 'Madinah', fontSize: 10.5),
+            mapLabel(21.15, 39.8262, 'مكة المكرمة', 'Makkah', emphasis: true, fontSize: 11),
+            mapLabel(30.0444, 31.2357, 'القاهرة', 'Cairo', fontSize: 10),
+            mapLabel(26.80, 30.00, 'مصر', 'Egypt', fontSize: 11.5),
+            mapLabel(31.10, 36.60, 'الأردن', 'Jordan', fontSize: 10.5),
+            mapLabel(33.85, 35.86, 'لبنان', 'Lebanon', fontSize: 9.5),
+            mapLabel(35.00, 38.50, 'سوريا', 'Syria', fontSize: 10.5),
+            mapLabel(24.20, 44.50, 'السعودية', 'Saudi Arabia', fontSize: 11.5),
             Marker(
               point: kaabaPoint,
               width: 34,

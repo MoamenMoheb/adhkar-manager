@@ -2,6 +2,7 @@ package com.moamenmoheb.adhkar_sanctuary
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
@@ -18,7 +19,9 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.OpenableColumns
 import android.provider.Settings
+import java.io.File
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
@@ -33,10 +36,12 @@ class MainActivity : FlutterActivity() {
     private val appPermissionsChannelName = "com.moamenmoheb.adhkar_sanctuary/app_permissions"
     private val locationPermCode = 9012
     private val notifPermCode = 9013
+    private val pickAzanAudioCode = 9014
 
     private var stickyChannel: MethodChannel? = null
     private var azanPlayerChannel: MethodChannel? = null
     private var pendingLocationResult: MethodChannel.Result? = null
+    private var pendingPickAzanResult: MethodChannel.Result? = null
     private var pendingLaunchTab: String? = null
     private var previewPlayer: MediaPlayer? = null
     private var previewPlayingKey: String? = null
@@ -227,6 +232,15 @@ class MainActivity : FlutterActivity() {
                                 return@setMethodCallHandler
                             }
                             mp.setDataSource(this, uri)
+                        } else if (key.startsWith("custom:")) {
+                            val customPath = key.removePrefix("custom:")
+                            val customFile = File(customPath)
+                            if (!customFile.exists() || customFile.length() == 0L) {
+                                mp.release()
+                                result.success(false)
+                                return@setMethodCallHandler
+                            }
+                            mp.setDataSource(customFile.absolutePath)
                         } else {
                             val resId = resources.getIdentifier(key, "raw", packageName)
                                 .takeIf { it != 0 } ?: R.raw.azan
@@ -254,6 +268,38 @@ class MainActivity : FlutterActivity() {
                 }
                 "stop" -> {
                     stopPreviewAudio()
+                    result.success(true)
+                }
+                "pickCustomAzan" -> {
+                    pendingPickAzanResult?.success(null)
+                    pendingPickAzanResult = result
+                    try {
+                        val pickIntent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "audio/*"
+                            putExtra(
+                                Intent.EXTRA_MIME_TYPES,
+                                arrayOf("audio/mpeg", "audio/mp3", "audio/mp4", "audio/x-m4a", "audio/wav", "audio/ogg")
+                            )
+                        }
+                        @Suppress("DEPRECATION")
+                        startActivityForResult(pickIntent, pickAzanAudioCode)
+                    } catch (_: Exception) {
+                        pendingPickAzanResult = null
+                        result.success(null)
+                    }
+                }
+                "deleteCustomAzan" -> {
+                    val key = call.argument<String>("soundKey") ?: ""
+                    if (key.startsWith("custom:")) {
+                        try {
+                            val f = File(key.removePrefix("custom:"))
+                            if (f.exists() && f.parentFile?.name == "custom_azan") {
+                                f.delete()
+                            }
+                        } catch (_: Exception) {
+                        }
+                    }
                     result.success(true)
                 }
                 else -> result.notImplemented()
@@ -594,6 +640,59 @@ class MainActivity : FlutterActivity() {
         } else if (!tab.isNullOrBlank()) {
             pendingLaunchTab = tab
             stickyChannel?.invokeMethod("openTab", tab)
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == pickAzanAudioCode) {
+            val cb = pendingPickAzanResult
+            pendingPickAzanResult = null
+            if (cb == null) return
+            val uri = if (resultCode == Activity.RESULT_OK) data?.data else null
+            if (uri == null) {
+                cb.success(null)
+                return
+            }
+            try {
+                var displayName = "Custom Azan"
+                contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        if (idx >= 0) {
+                            displayName = cursor.getString(idx) ?: displayName
+                        }
+                    }
+                }
+                val cleanName = displayName
+                    .replace(Regex("\\.(mp3|m4a|wav|ogg|aac)$", RegexOption.IGNORE_CASE), "")
+                    .trim()
+                    .ifEmpty { "Custom Azan" }
+                val ext = displayName.substringAfterLast('.', "mp3").lowercase().let {
+                    if (it in listOf("mp3", "m4a", "wav", "ogg", "aac")) it else "mp3"
+                }
+                val dir = File(filesDir, "custom_azan").apply { if (!exists()) mkdirs() }
+                val dest = File(dir, "azan_${System.currentTimeMillis()}.$ext")
+                contentResolver.openInputStream(uri)?.use { input ->
+                    dest.outputStream().use { output ->
+                        input.copyTo(output)
+                    }
+                } ?: throw IllegalStateException("Cannot open selected audio file")
+                if (dest.length() == 0L) {
+                    dest.delete()
+                    cb.success(null)
+                    return
+                }
+                cb.success(
+                    mapOf(
+                        "key" to "custom:${dest.absolutePath}",
+                        "name" to cleanName
+                    )
+                )
+            } catch (_: Exception) {
+                cb.success(null)
+            }
         }
     }
 

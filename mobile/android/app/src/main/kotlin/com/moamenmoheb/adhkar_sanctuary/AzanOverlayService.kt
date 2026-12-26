@@ -82,6 +82,8 @@ class AzanOverlayService : Service() {
     private var audioWakeLock: PowerManager.WakeLock? = null
     private var audioFocusRequest: AudioFocusRequest? = null
     private var userPresentReceiver: BroadcastReceiver? = null
+    private var flipDetector: FlipToMuteDetector? = null
+    private var refreshOverlayMuteUi: (() -> Unit)? = null
     private val mainHandler = Handler(Looper.getMainLooper())
     private val autoStopRunnable = Runnable { stopSelfCleanly() }
 
@@ -171,6 +173,10 @@ class AzanOverlayService : Service() {
         mainHandler.removeCallbacks(autoStopRunnable)
         // Safety ceiling so audio/overlay never stays orphaned indefinitely if MediaPlayer has no callback.
         mainHandler.postDelayed(autoStopRunnable, 6 * 60 * 1000L)
+
+        if (showOverlay && soundKey != "silent") {
+            startFlipToMute()
+        }
 
         if (!showOverlay) {
             removeOverlayView()
@@ -341,6 +347,7 @@ class AzanOverlayService : Service() {
             }
         }
         refreshMuteUi()
+        refreshOverlayMuteUi = { refreshMuteUi() }
 
         view.findViewById<TextView>(R.id.azan_lbl_qibla).text =
             if (isAr) "اتجاه القبلة" else "Qibla"
@@ -396,6 +403,7 @@ class AzanOverlayService : Service() {
     }
 
     private fun removeOverlayView() {
+        refreshOverlayMuteUi = null
         val v = overlayView ?: return
         overlayView = null
         try {
@@ -419,9 +427,28 @@ class AzanOverlayService : Service() {
         }
     }
 
+    private fun startFlipToMute() {
+        stopFlipToMute()
+        val detector = FlipToMuteDetector(this) {
+            mainHandler.post {
+                if (isServiceRunning && !isServiceMuted) {
+                    muteAudioAndVibration()
+                }
+            }
+        }
+        flipDetector = detector
+        detector.start()
+    }
+
+    private fun stopFlipToMute() {
+        flipDetector?.stop()
+        flipDetector = null
+    }
+
     private fun muteAudioAndVibration() {
         stopAudioAndVibration()
         isServiceMuted = true
+        refreshOverlayMuteUi?.invoke()
         notifyMuteListeners(true)
     }
 
@@ -483,6 +510,15 @@ class AzanOverlayService : Service() {
                     player.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
                     afd.close()
                 }
+            } else if (soundKey.startsWith("custom:")) {
+                val customFile = java.io.File(soundKey.removePrefix("custom:"))
+                if (customFile.exists() && customFile.length() > 0L) {
+                    player.setDataSource(customFile.absolutePath)
+                } else {
+                    val afd = resources.openRawResourceFd(R.raw.azan)
+                    player.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+                    afd.close()
+                }
             } else {
                 val resId = resources.getIdentifier(soundKey, "raw", packageName)
                     .takeIf { it != 0 } ?: R.raw.azan
@@ -494,6 +530,7 @@ class AzanOverlayService : Service() {
             player.setOnCompletionListener { mp ->
                 mp.release()
                 if (mediaPlayer === mp) mediaPlayer = null
+                stopFlipToMute()
                 stopVibration()
                 abandonAlarmAudioFocus()
                 releaseAudioWakeLock()
@@ -544,6 +581,7 @@ class AzanOverlayService : Service() {
     }
 
     private fun stopAudioAndVibration() {
+        stopFlipToMute()
         stopVibration()
         try {
             mediaPlayer?.let { mp ->

@@ -1,6 +1,8 @@
+import 'dart:convert';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class AzanTrack {
   final String key;
@@ -10,6 +12,7 @@ class AzanTrack {
   final String subtitleEn;
   final bool isSilent;
   final bool isDefaultTone;
+  final bool isCustom;
 
   const AzanTrack({
     required this.key,
@@ -19,6 +22,7 @@ class AzanTrack {
     required this.subtitleEn,
     this.isSilent = false,
     this.isDefaultTone = false,
+    this.isCustom = false,
   });
 
   String localizedTitle(bool isAr) => isAr ? titleAr : titleEn;
@@ -183,9 +187,95 @@ class AzanAudioService {
     ),
   ];
 
+  static const String _customTracksPrefKey = 'custom_azan_tracks_v1';
+
+  static Future<List<AzanTrack>> loadCustomTracks() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_customTracksPrefKey);
+      if (raw == null || raw.isEmpty) return [];
+      final list = jsonDecode(raw) as List<dynamic>;
+      return list.map((item) {
+        final m = Map<String, dynamic>.from(item as Map);
+        final title = (m['title'] ?? 'Custom Azan').toString();
+        return AzanTrack(
+          key: (m['key'] ?? '').toString(),
+          titleAr: title,
+          titleEn: title,
+          subtitleAr: 'ملف صوتي مخصص (MP3)',
+          subtitleEn: 'Custom Audio (MP3)',
+          isCustom: true,
+        );
+      }).where((t) => t.key.startsWith('custom:')).toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  static Future<void> _saveCustomTracks(List<AzanTrack> list) async {
+    final prefs = await SharedPreferences.getInstance();
+    final encoded = jsonEncode(
+      list.map((t) => {'key': t.key, 'title': t.titleEn}).toList(),
+    );
+    await prefs.setString(_customTracksPrefKey, encoded);
+  }
+
+  Future<AzanTrack?> pickAndAddCustomTrack() async {
+    final isAndroid = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+    if (!isAndroid) return null;
+    try {
+      final res = await _playerChannel.invokeMethod<Map>('pickCustomAzan');
+      if (res == null) return null;
+      final key = (res['key'] ?? '').toString();
+      final name = (res['name'] ?? 'Custom Azan').toString();
+      if (!key.startsWith('custom:')) return null;
+      final track = AzanTrack(
+        key: key,
+        titleAr: name,
+        titleEn: name,
+        subtitleAr: 'ملف صوتي مخصص (MP3)',
+        subtitleEn: 'Custom Audio (MP3)',
+        isCustom: true,
+      );
+      final existing = await loadCustomTracks();
+      existing.insert(0, track);
+      await _saveCustomTracks(existing);
+      return track;
+    } catch (e) {
+      debugPrint('Error picking custom azan: $e');
+      return null;
+    }
+  }
+
+  Future<void> removeCustomTrack(String key) async {
+    if (currentTrack.value == key) {
+      await stop();
+    }
+    final isAndroid = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+    if (isAndroid) {
+      try {
+        await _playerChannel.invokeMethod('deleteCustomAzan', {'soundKey': key});
+      } catch (_) {}
+    }
+    final existing = await loadCustomTracks();
+    existing.removeWhere((t) => t.key == key);
+    await _saveCustomTracks(existing);
+  }
+
   static AzanTrack findTrack(String key) {
     for (final t in tracks) {
       if (t.key == key) return t;
+    }
+    if (key.startsWith('custom:')) {
+      final base = key.split('/').last.replaceAll(RegExp(r'\.[^.]+$'), '');
+      return AzanTrack(
+        key: key,
+        titleAr: base.isNotEmpty ? base : 'أذان مخصص',
+        titleEn: base.isNotEmpty ? base : 'Custom Azan',
+        subtitleAr: 'ملف صوتي مخصص (MP3)',
+        subtitleEn: 'Custom Audio (MP3)',
+        isCustom: true,
+      );
     }
     return tracks.firstWhere((t) => t.key == 'azan');
   }

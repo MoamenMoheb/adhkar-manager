@@ -29,6 +29,7 @@ class _AzanSettingsScreenState extends State<AzanSettingsScreen> with WidgetsBin
   String _wallpaperKey = 'wall_makkah';
   String _soundMode = 'azan';
   String _cityName = '';
+  List<AzanTrack> _customTracks = [];
 
   @override
   void initState() {
@@ -98,6 +99,7 @@ class _AzanSettingsScreenState extends State<AzanSettingsScreen> with WidgetsBin
     final vibrate = await _notif.isAzanOverlayVibrate();
     final wallpaper = await _notif.getAzanWallpaperKey();
     final sound = await _notif.getPrayerSoundMode();
+    final customTracks = await AzanAudioService.loadCustomTracks();
     final cityKey = await _notif.getSelectedCityKey();
     final city = SunTimesCalculator.getCityByKey(cityKey);
 
@@ -113,8 +115,46 @@ class _AzanSettingsScreenState extends State<AzanSettingsScreen> with WidgetsBin
       _vibrate = vibrate;
       _wallpaperKey = wallpaper;
       _soundMode = sound;
+      _customTracks = customTracks;
       _cityName = city.localizedName(AppLocale.instance.isAr);
       _loading = false;
+    });
+  }
+
+  Future<void> _addCustomAzan() async {
+    final track = await _audio.pickAndAddCustomTrack();
+    if (track == null || !mounted) return;
+    final updated = await AzanAudioService.loadCustomTracks();
+    await _notif.setPrayerSoundMode(track.key);
+    if (!mounted) return;
+    setState(() {
+      _customTracks = updated;
+      _soundMode = track.key;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          AppLocale.instance.isAr
+              ? 'تمت إضافة "${track.titleAr}" وتعيينه كصوت للأذان'
+              : 'Added "${track.titleEn}" and set as Azan sound',
+        ),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  Future<void> _deleteCustomAzan(AzanTrack track) async {
+    await _audio.removeCustomTrack(track.key);
+    final updated = await AzanAudioService.loadCustomTracks();
+    var nextSound = _soundMode;
+    if (_soundMode == track.key) {
+      nextSound = 'azan';
+      await _notif.setPrayerSoundMode('azan');
+    }
+    if (!mounted) return;
+    setState(() {
+      _customTracks = updated;
+      _soundMode = nextSound;
     });
   }
 
@@ -392,13 +432,30 @@ class _AzanSettingsScreenState extends State<AzanSettingsScreen> with WidgetsBin
                       const SizedBox(height: 20),
 
                       // 3. Azan Sounds & Muezzins
-                      Text(
-                        tr('أصوات الأذان والمؤذنين', 'Azan Voices & Sounds'),
-                        style: GoogleFonts.ibmPlexSansArabic(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 15,
-                          color: primaryTxt,
-                        ),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            tr('أصوات الأذان والمؤذنين', 'Azan Voices & Sounds'),
+                            style: GoogleFonts.ibmPlexSansArabic(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 15,
+                              color: primaryTxt,
+                            ),
+                          ),
+                          TextButton.icon(
+                            onPressed: _addCustomAzan,
+                            icon: Icon(Icons.upload_file_outlined, size: 18, color: accentEmerald),
+                            label: Text(
+                              tr('إضافة MP3', 'Add MP3'),
+                              style: GoogleFonts.ibmPlexSansArabic(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 12.5,
+                                color: accentEmerald,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                       const SizedBox(height: 8),
                       Container(
@@ -410,16 +467,17 @@ class _AzanSettingsScreenState extends State<AzanSettingsScreen> with WidgetsBin
                         child: ValueListenableBuilder<String?>(
                           valueListenable: _audio.currentTrack,
                           builder: (context, playingTrack, _) {
+                            final allTracks = [..._customTracks, ...AzanAudioService.tracks];
                             return ListView.separated(
                               shrinkWrap: true,
                               physics: const NeverScrollableScrollPhysics(),
-                              itemCount: AzanAudioService.tracks.length,
+                              itemCount: allTracks.length,
                               separatorBuilder: (_, __) => Divider(
                                 height: 1,
                                 color: AppConstants.borderColor(context),
                               ),
                               itemBuilder: (_, idx) {
-                                final track = AzanAudioService.tracks[idx];
+                                final track = allTracks[idx];
                                 final selected = _soundMode == track.key;
                                 final isPlayingThis = playingTrack == track.key;
 
@@ -429,11 +487,13 @@ class _AzanSettingsScreenState extends State<AzanSettingsScreen> with WidgetsBin
                                     vertical: 4,
                                   ),
                                   leading: Icon(
-                                    track.isSilent
-                                        ? Icons.volume_off_outlined
-                                        : (track.isDefaultTone
-                                            ? Icons.notifications_none
-                                            : Icons.volume_up_outlined),
+                                    track.isCustom
+                                        ? Icons.library_music_outlined
+                                        : track.isSilent
+                                            ? Icons.volume_off_outlined
+                                            : (track.isDefaultTone
+                                                ? Icons.notifications_none
+                                                : Icons.volume_up_outlined),
                                     color: selected ? accentEmerald : secondaryTxt,
                                   ),
                                   title: Text(
@@ -453,8 +513,17 @@ class _AzanSettingsScreenState extends State<AzanSettingsScreen> with WidgetsBin
                                     children: [
                                       if (selected)
                                         Icon(Icons.check, color: accentEmerald, size: 20),
+                                      if (track.isCustom)
+                                        IconButton(
+                                          icon: const Icon(
+                                            Icons.delete_outline,
+                                            size: 20,
+                                            color: Colors.redAccent,
+                                          ),
+                                          onPressed: () => _deleteCustomAzan(track),
+                                        ),
                                       if (!track.isSilent) ...[
-                                        const SizedBox(width: 6),
+                                        const SizedBox(width: 2),
                                         IconButton(
                                           icon: Icon(
                                             isPlayingThis

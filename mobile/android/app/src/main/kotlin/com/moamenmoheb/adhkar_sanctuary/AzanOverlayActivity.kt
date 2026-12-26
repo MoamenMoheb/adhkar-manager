@@ -60,6 +60,7 @@ class AzanOverlayActivity : Activity() {
     private var isMuted = false
     private var fromService = false
     private var muteListener: ((Boolean) -> Unit)? = null
+    private var flipDetector: FlipToMuteDetector? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -233,6 +234,17 @@ class AzanOverlayActivity : Activity() {
         if (!fromService) {
             if (soundKey != "silent") {
                 startAzanSound(soundKey)
+                val detector = FlipToMuteDetector(this) {
+                    runOnUiThread {
+                        if (!isMuted) {
+                            stopAudioAndVibration()
+                            isMuted = true
+                            updateMuteUi()
+                        }
+                    }
+                }
+                flipDetector = detector
+                detector.start()
             }
             if (vibrate && !isMuted) {
                 startGentleVibration()
@@ -270,6 +282,15 @@ class AzanOverlayActivity : Activity() {
                     return
                 }
                 player.setDataSource(this, uri)
+            } else if (soundKey.startsWith("custom:")) {
+                val customFile = java.io.File(soundKey.removePrefix("custom:"))
+                if (customFile.exists() && customFile.length() > 0L) {
+                    player.setDataSource(customFile.absolutePath)
+                } else {
+                    val afd = resources.openRawResourceFd(R.raw.azan)
+                    player.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+                    afd.close()
+                }
             } else {
                 val resId = resources.getIdentifier(soundKey, "raw", packageName)
                     .takeIf { it != 0 } ?: R.raw.azan
@@ -281,6 +302,8 @@ class AzanOverlayActivity : Activity() {
             player.setOnCompletionListener { mp ->
                 mp.release()
                 if (mediaPlayer === mp) mediaPlayer = null
+                flipDetector?.stop()
+                flipDetector = null
                 stopVibration()
             }
             player.setOnErrorListener { mp, _, _ ->
@@ -325,6 +348,8 @@ class AzanOverlayActivity : Activity() {
     }
 
     private fun stopAudioAndVibration() {
+        flipDetector?.stop()
+        flipDetector = null
         stopVibration()
         try {
             mediaPlayer?.let { mp ->
