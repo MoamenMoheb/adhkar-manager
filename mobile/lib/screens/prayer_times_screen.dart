@@ -142,6 +142,19 @@ class _PrayerTimesScreenState extends State<PrayerTimesScreen> {
           style: GoogleFonts.ibmPlexSansArabic(fontWeight: FontWeight.bold, fontSize: 18),
         ),
         centerTitle: true,
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.tune_rounded),
+            tooltip: tr('شاشة الأذان والأصوات', 'Azan Screen & Voices'),
+            onPressed: () async {
+              await Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const AzanSettingsScreen()),
+              );
+              await _loadPrefs();
+            },
+          ),
+        ],
       ),
       body: ListView(
         padding: const EdgeInsets.all(16),

@@ -29,6 +29,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    AppLocale.instance.addListener(_onLocaleChanged);
 
     _notifSub = NotificationService.instance.onNotificationTap.listen(_handleNotificationPayload);
 
@@ -49,9 +50,14 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     });
   }
 
+  void _onLocaleChanged() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    AppLocale.instance.removeListener(_onLocaleChanged);
     _notifSub?.cancel();
     super.dispose();
   }

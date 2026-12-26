@@ -365,8 +365,8 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
                   ),
                   subtitle: Text(
                     tr(
-                      'الظهور فوق التطبيقات، ١٥ صوت مؤذن، و٤ خلفيات إسلامية',
-                      'Display over apps, 15 Muezzin voices & 4 mosque themes',
+                      'الظهور فوق التطبيقات، ١٥ صوت مؤذن، أو ملف MP3 مخصص، و٤ خلفيات',
+                      'Display over apps, 15 voices or custom MP3, and 4 mosque themes',
                     ),
                     style: TextStyle(fontSize: 11, color: secondaryTxt),
                   ),
@@ -421,6 +421,58 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
                       'Tap any permission to grant it or open system settings to revoke',
                     ),
                     style: TextStyle(fontSize: 11, color: secondaryTxt),
+                  ),
+                  const SizedBox(height: 10),
+                  Builder(
+                    builder: (_) {
+                      final missing = [
+                        _notifGranted,
+                        _locationGranted,
+                        _overlayGranted,
+                        _exactAlarmGranted,
+                        _fullScreenGranted,
+                        _batteryUnrestricted,
+                        if (_isXiaomi) _miuiPopupOk,
+                      ].where((ok) => !ok).length;
+                      final allOk = missing == 0;
+                      final bg = allOk
+                          ? accentEmerald.withOpacity(0.12)
+                          : Colors.amber.withOpacity(0.16);
+                      final fg = allOk ? accentEmerald : Colors.amber.shade800;
+                      return Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: bg,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              allOk ? Icons.verified_rounded : Icons.warning_amber_rounded,
+                              size: 18,
+                              color: fg,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                allOk
+                                    ? tr('جميع الصلاحيات مفعّلة والأذان جاهز للعمل', 'All permissions granted — Azan is ready')
+                                    : tr(
+                                        'يوجد $missing صلاحية تحتاج تفعيل لضمان عمل الأذان',
+                                        '$missing permission${missing == 1 ? '' : 's'} need attention for reliable Azan',
+                                      ),
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: fg,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
                   ),
                   const Divider(height: 18),
                   _buildPermissionRow(
