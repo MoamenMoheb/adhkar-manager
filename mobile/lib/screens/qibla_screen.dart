@@ -991,8 +991,8 @@ class _QiblaMapView extends StatelessWidget {
         .toList();
     final bounds = LatLngBounds.fromPoints([userPoint, kaabaPoint]);
 
-    final labelColor = isDark ? const Color(0xFFD6E0E8) : const Color(0xFF2B3A42);
-    final labelHalo = isDark ? const Color(0xFF0E141A) : Colors.white;
+    const labelColor = Colors.white;
+    const labelHalo = Color(0xCC0A1015);
 
     Marker mapLabel(double la, double ln, String ar, String en, {bool emphasis = false, double fontSize = 11}) {
       return Marker(
@@ -1007,11 +1007,11 @@ class _QiblaMapView extends StatelessWidget {
               overflow: TextOverflow.visible,
               style: TextStyle(
                 fontSize: fontSize,
-                fontWeight: emphasis ? FontWeight.w800 : FontWeight.w600,
-                color: emphasis ? accentColor : labelColor.withOpacity(0.85),
+                fontWeight: emphasis ? FontWeight.w800 : FontWeight.w700,
+                color: emphasis ? const Color(0xFF6EE7B7) : labelColor,
                 letterSpacing: isAr ? 0 : 0.3,
-                shadows: [
-                  Shadow(color: labelHalo, blurRadius: 4),
+                shadows: const [
+                  Shadow(color: labelHalo, blurRadius: 5, offset: Offset(0, 1)),
                   Shadow(color: labelHalo, blurRadius: 2),
                 ],
               ),
@@ -1031,17 +1031,24 @@ class _QiblaMapView extends StatelessWidget {
         ),
         minZoom: 2.0,
         maxZoom: 18.0,
-        backgroundColor: isDark ? const Color(0xFF0E141A) : const Color(0xFFE8F1ED),
+        backgroundColor: isDark ? const Color(0xFF0E141A) : const Color(0xFF1E3A4C),
         onMapReady: onMapReady,
       ),
       children: [
-        // Label-free basemap tiles so all geographic names are controlled by the app.
+        // Free satellite imagery (no API key, no baked-in country labels) so all names are app-controlled.
         TileLayer(
-          urlTemplate: isDark
-              ? 'https://a.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}.png'
-              : 'https://a.basemaps.cartocdn.com/light_nolabels/{z}/{x}/{y}.png',
+          urlTemplate: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
           userAgentPackageName: 'com.moamenmoheb.adhkar_sanctuary',
           maxNativeZoom: 18,
+          tileBuilder: isDark
+              ? (context, tileWidget, tile) => ColorFiltered(
+                    colorFilter: ColorFilter.mode(
+                      Colors.black.withOpacity(0.32),
+                      BlendMode.darken,
+                    ),
+                    child: tileWidget,
+                  )
+              : null,
         ),
         PolylineLayer(
           polylines: [
